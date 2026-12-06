@@ -17,7 +17,7 @@ end
 local function timestamp() return GetServerTime() end
 local function diagnostics(event)
   if type(DeliriumBankDB) ~= "table" then return end
-  DeliriumBankDB.addonVersion = "1.9.12"
+  DeliriumBankDB.addonVersion = "1.9.13"
   local d = DeliriumBankDB.diagnostics or { events = {} }
   d.at = timestamp()
   d.events = d.events or {}

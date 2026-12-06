@@ -1,12 +1,12 @@
 local _, ns = ...
 ns = ns or DeliriumBankAPI
-local panel, widgets, pending, bypass, sessionDisabled
-local hooked, lastOpenAt, opens = {}, 0, 0
+local panel, widgets, pending, bypass
+local hooked, hookedFrames = {}, {}
 local bindingOwner, bindingButton
 local function combat() return type(InCombatLockdown)=="function" and InCombatLockdown() end
 local function enabled()
   local preferences = ns.Private().preferences or {}
-  return preferences.replaceBags ~= false and not sessionDisabled
+  return preferences.replaceBags ~= false
 end
 function ns.BagSnapshot()
   local snapshot = { bags = {}, capacity = 0, free = 0 }
@@ -213,7 +213,7 @@ function ns.SetBagMode(mode)
 end
 function ns.SetBagReplacement(value)
   if combat() then return end
-  local p=ns.Private();p.preferences=p.preferences or {};p.preferences.replaceBags=value==true;sessionDisabled=nil
+  local p=ns.Private();p.preferences=p.preferences or {};p.preferences.replaceBags=value==true
   ns.UpdateBagBindings()
   if value and ns.IsBagWindowShown() then ns.CloseNativeBags()end
 end
@@ -249,8 +249,10 @@ function ns.ResizeBagPanel(width,height)
 end
 local function request(action, bag)
   if bypass or not enabled() or combat() or (bag and (bag<0 or bag>5)) then return end
-  if action=="toggle" or not pending then pending=action
-  elseif action=="open" and pending~="toggle" then pending=action end
+  -- Les hooks s'exécutent au retour : l'appel englobant arrive en dernier.
+  -- OpenAllBags peut appeler ToggleBackpack/ToggleBag en interne ; son
+  -- intention d'ouverture doit remplacer ces bascules intermédiaires.
+  pending=action
   if ns._bagHookPending then return end
   ns._bagHookPending = true
   C_Timer.After(0,function()
@@ -261,30 +263,33 @@ local function request(action, bag)
       ns.CloseNativeBags()
       ns.CloseBagWindow(); return
     end
-    local now=GetServerTime()
-    if wanted=="open" and ns.IsBagWindowShown() then
-      if now-lastOpenAt<=1 then opens=opens+1 else opens=1 end
-    else opens=0 end
-    lastOpenAt=now
-    if opens>3 then
-      sessionDisabled=true
-      ns.UpdateBagBindings()
-      if panel then widgets.status("Un autre addon rouvre les sacs : le remplacement est suspendu pour cette session.",true) end
-      return
-    end
-    ns.OpenBagWindow()
+    if wanted=="open" and ns.IsBagWindowShown() then ns.CloseNativeBags()
+    else ns.OpenBagWindow() end
   end)
 end
 function ns.InstallBagHooks()
   if type(hooksecurefunc)~="function" then return end
-  local actions={ToggleBackpack="toggle",ToggleAllBags="toggle",ToggleBag="toggle",OpenAllBags="open",OpenBackpack="open",OpenBag="open",CloseAllBags="close"}
+  local actions={ToggleBackpack="toggle",ToggleAllBags="toggle",ToggleBag="toggle",OpenAllBags="open",OpenBackpack="open",OpenBag="open",CloseAllBags="close",CloseBackpack="close",CloseBag="close"}
   for name,action in pairs(actions) do
     if not hooked[name] and type(_G[name])=="function" then
       local fn, operation = name, action
-      hooksecurefunc(fn,function(bag) request(operation,(fn=="ToggleBag" or fn=="OpenBag") and bag or nil) end)
+      hooksecurefunc(fn,function(bag) request(operation,(fn=="ToggleBag" or fn=="OpenBag" or fn=="CloseBag") and bag or nil) end)
       hooked[name]=true
     end
   end
+  -- Certains panneaux/addons montrent directement les conteneurs, sans passer
+  -- par OpenAllBags. Observer leurs apparitions couvre également ce chemin.
+  local function watch(frame)
+    if not frame or hookedFrames[frame] or not frame.HookScript then return end
+    frame:HookScript("OnShow",function(self)
+      local bag=self.GetID and self:GetID()
+      if self==ContainerFrameCombinedBags then bag=nil end
+      request("open",bag)
+    end)
+    hookedFrames[frame]=true
+  end
+  watch(ContainerFrameCombinedBags)
+  for index=1,(NUM_CONTAINER_FRAMES or 13)do watch(_G["ContainerFrame"..index])end
 end
 -- Le clavier passe directement par Délirium : aucun sac Blizzard n'est ouvert
 -- pour ensuite être refermé. Les raccourcis enregistrés restent intacts.

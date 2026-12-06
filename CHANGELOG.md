@@ -1,3 +1,12 @@
+# Delirium Bank 1.9.13
+
+- Les ouvertures automatiques imbriquées, notamment celles des métiers, conservent Délirium au lieu de basculer sa fermeture.
+- Prise en charge des conteneurs Blizzard montrés directement et des fermetures individuelles.
+- Les ouvertures répétées ne désactivent plus le remplacement pour la session.
+- Accès Blizzard explicite, désactivation et comportement natif en combat conservés.
+
+Validation : suite complète et scénarios simulant les appels imbriqués, huit ouvertures rapprochées, ouvertures directes, désactivation et combat.
+
 # Delirium Bank 1.9.12
 
 - Bouton Fermer sous Configuration dans la barre latérale.

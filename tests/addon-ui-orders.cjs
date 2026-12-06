@@ -588,3 +588,28 @@ local oldPoint=b.point;b.parent=UIParent;fire('UI_SCALE_CHANGED');assert(b.point
 mockCombat=true;b.scripts.OnClick(b,'LeftButton');assert(DeliriumBankAPI.WindowShown()==shown)
 `);
 console.log('Minicarte : ouverture, configuration, déplacement et position persistante vérifiés.');
+const autoBags=client('Ouvertures automatiques');
+autoBags.run(`
+DeliriumBankAPI.OpenBagWindow()
+-- Les appels internes arrivent avant le hook de l'ouverture globale.
+function OpenAllBags()
+ CloseAllBags();ToggleBackpack();ToggleBag(1);nativeOpen=true;nativeHooks('OpenAllBags')
+end
+for i=1,8 do
+ OpenAllBags();flush()
+ assert(DeliriumBankAPI.IsBagWindowShown() and not nativeOpen,'les métiers conservent Délirium seul')
+end
+CloseAllBags();flush();assert(not DeliriumBankAPI.IsBagWindowShown(),'fermeture explicite conservée')
+OpenAllBags();flush();assert(DeliriumBankAPI.IsBagWindowShown() and not nativeOpen,'ouverture automatique depuis une fenêtre fermée')
+ToggleAllBags();flush();assert(not DeliriumBankAPI.IsBagWindowShown(),'bascule explicite conservée')
+ContainerFrame1=CreateFrame('Frame',nil,UIParent);ContainerFrame1:SetID(0)
+function ContainerFrame1:HookScript(event,fn)self.scripts[event]=fn end
+DeliriumBankAPI.InstallBagHooks()
+nativeOpen=true;ContainerFrame1.scripts.OnShow(ContainerFrame1);flush()
+assert(DeliriumBankAPI.IsBagWindowShown() and not nativeOpen,'ouverture directe du conteneur remplacée')
+DeliriumBankAPI.SetBagReplacement(false);CloseAllBags();OpenAllBags();flush()
+assert(nativeOpen,'option désactivée respectée')
+DeliriumBankAPI.SetBagReplacement(true);mockCombat=true;OpenAllBags();flush()
+assert(nativeOpen,'chemin natif préservé en combat')
+`);
+console.log('Sacs automatiques : appels imbriqués des métiers, conteneurs directs et désactivation vérifiés.');
