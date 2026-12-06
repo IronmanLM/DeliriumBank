@@ -244,6 +244,11 @@ local function create()
   local ordersButton = navIcon(ui,"Bordereaux de commande",134939,120,function() ui.selectTab(3) end)
   local configButton=navIcon(ui,"Configuration",134063,224,function()ui.selectTab(4)end)
   local mailButton=navIcon(ui,"Courrier",133469,172,function()ui.selectTab(5)end)
+  ui.closeButton=navIcon(ui,"Fermer", "Interface\\Buttons\\UI-Panel-MinimizeButton-Up",276,function()
+    if InCombatLockdown and InCombatLockdown() and ui.IsProtected and ui:IsProtected() then return end
+    if GameTooltip then GameTooltip:Hide()end
+    ui:Hide()
+  end)
   mailButton.badge=label(mailButton,"",30,-1,14,"GameFontNormalSmall")
   mailButton.mailGlow=mailButton:CreateTexture(nil,"OVERLAY")
   mailButton.mailGlow:SetPoint("CENTER");mailButton.mailGlow:SetSize(64,64)
@@ -325,7 +330,7 @@ local function create()
     local previous=ui.tab
     ui.tab = index
     if index==1 then
-      ui.bagContentHeight=nil;ui:SetResizeBounds(720,280,maxW,maxH)
+      ui.bagContentHeight=nil;ui:SetResizeBounds(720,328,maxW,maxH)
     elseif previous==1 then
       ui:SetResizeBounds(720,540,maxW,maxH)
       ui:SetHeight(math.max(540,math.min(maxH,tonumber((ns.Private().preferences or {}).windowHeight) or 640)))
@@ -418,8 +423,8 @@ function ns.FitBagWindow(contentHeight)
   if not ui or ui.tab~=1 or ui.bagContentHeight==contentHeight then return end
   if InCombatLockdown and InCombatLockdown() then return end
   ui.bagContentHeight=contentHeight
-  local maxHeight=math.max(280,math.min(1200,UIParent:GetHeight()-24))
-  ui:SetHeight(math.max(280,math.min(maxHeight,contentHeight+96)))
+  local maxHeight=math.max(328,math.min(1200,UIParent:GetHeight()-24))
+  ui:SetHeight(math.max(328,math.min(maxHeight,contentHeight+96)))
   ui.applyLayout()
 end
 function ns.RefreshUI() if ui and ui:IsShown() then if ui.tab == 1 then ns.RenderBags() elseif ui.tab==4 then ns.RenderConfig() elseif ui.tab==5 then ns.RenderMail() else renderSummary() end end end

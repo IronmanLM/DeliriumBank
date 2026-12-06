@@ -1,3 +1,8 @@
+# Delirium Bank 1.9.12
+
+- Bouton Fermer sous Configuration dans la barre latérale.
+- Hauteur minimale adaptée pour garder le bouton accessible.
+
 # Delirium Bank 1.9.11
 
 - Icône de minicarte : clic gauche pour ouvrir ou fermer, clic droit pour la configuration.
