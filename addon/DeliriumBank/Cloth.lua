@@ -3,8 +3,40 @@ ns = ns or DeliriumBankAPI
 local plates={}
 local detailsFrame,pendingTooltip
 local function hideDetails()pendingTooltip=nil;if detailsFrame then detailsFrame:Hide()end end
-local function allowed()return (ns.Private().preferences or {}).clothIcons==true end
-local function tooltipAllowed()return allowed() and (ns.Private().preferences or {}).clothTooltip~=false end
+local function allowed()local p=ns.Private().preferences or {};return p.clothIcons==true or p.skinningIcons==true end
+local function tooltipAllowed()local p=ns.Private().preferences or {};return (p.clothIcons and p.clothTooltip~=false) or (p.skinningIcons and p.skinningTooltip~=false) end
+function ns.SkinningMinimum()
+  return math.max(0,math.min(100,tonumber((ns.Private().preferences or {}).skinningMinimum) or 0))
+end
+function ns.SetSkinningMinimum(value)
+  local number=tonumber((tostring(value):gsub(",",".")))
+  if not number or number~=number or number<0 or number>100 then return nil,"Indiquez un pourcentage entre 0 et 100." end
+  local p=ns.Private();p.preferences=p.preferences or {};p.preferences.skinningMinimum=number
+  local ok,err=pcall(ns.RefreshClothIcons);if not ok then ns.ClothError=tostring(err)end
+  return true
+end
+function ns.SetSkinningIcons(value)
+  local p=ns.Private();p.preferences=p.preferences or {};p.preferences.skinningIcons=value==true
+  local ok,err=pcall(ns.RefreshClothIcons);if not ok then ns.ClothError=tostring(err)end
+end
+function ns.SetSkinningTooltip(value)
+  local p=ns.Private();p.preferences=p.preferences or {};p.preferences.skinningTooltip=value==true
+  hideDetails()
+end
+local function lootRows(id,forTooltip)
+  local p=ns.Private().preferences or {};local result={}
+  local function append(data,active,tooltip,minimum,kind)
+    if not active or (forTooltip and tooltip==false) then return end
+    for _,row in ipairs((data or {})[id] or {})do
+      if forTooltip or minimum==0 or (type(row[2])=="number" and row[2]>0 and row[2]>=minimum*100)then
+        result[#result+1]={row[1],row[2],kind}
+      end
+    end
+  end
+  append(ns.ClothData,p.clothIcons,p.clothTooltip,ns.ClothMinimum(),"cloth")
+  append(ns.SkinningData,p.skinningIcons,p.skinningTooltip,ns.SkinningMinimum(),"skin")
+  return result
+end
 function ns.SetClothTooltip(value)
   local private=ns.Private();private.preferences=private.preferences or {};private.preferences.clothTooltip=value==true
   if not value then hideDetails()end
@@ -35,21 +67,18 @@ local function update(unit)
   hide(plate);plates[unit]=plate
   if not allowed() then return end
   if not UnitCanAttack("player",unit) or UnitIsDeadOrGhost(unit) or UnitIsPlayer(unit) then return end
-  local rows=ns.ClothData[npcID(UnitGUID(unit))]
-  if not rows then return end
+  local rows=lootRows(npcID(UnitGUID(unit)),false)
+  if #rows==0 then return end
   local anchor=plate.UnitFrame and (plate.UnitFrame.name or plate.UnitFrame.Name) or plate
   if not anchor then return end
   plate.deliriumCloth=plate.deliriumCloth or {}
   local index=0
   for _,row in ipairs(rows)do
-    local minimum=ns.ClothMinimum()
-    if minimum==0 or (type(row[2])=="number" and row[2]>0 and row[2]>=minimum*100) then
     index=index+1
     local icon=plate.deliriumCloth[index]
     if not icon then icon=plate:CreateTexture(nil,"OVERLAY");plate.deliriumCloth[index]=icon end
     icon:ClearAllPoints();icon:SetPoint("LEFT",anchor,"RIGHT",4+(index-1)*15,0);icon:SetSize(14,14)
     icon:SetTexture(C_Item.GetItemIconByID(row[1]) or 134400);icon:SetTexCoord(0.07,0.93,0.07,0.93);icon:Show()
-    end
   end
 end
 local function safeUpdate(unit)
@@ -76,7 +105,7 @@ function ns.SetClothIcons(value)
   if not ok then ns.ClothError=tostring(err)end
 end
 function ns.ClothStatus()
-  if not allowed() then return "Icônes de tissu : désactivées." end
+  if not (ns.Private().preferences or {}).clothIcons then return "Icônes de tissu : désactivées." end
   local get=C_CVar and C_CVar.GetCVar or GetCVar
   local names=get and get("nameplateShowEnemies")
   if names=="0" or names==false then return "Icônes activées, mais les barres de nom ennemies sont masquées.",true end
@@ -99,6 +128,8 @@ local clothNames={
   [2589]="Étoffe de lin",[2592]="Étoffe de laine",[4306]="Étoffe de soie",
   [4338]="Étoffe de tisse-mage",[14047]="Étoffe runique",[14256]="Étoffe corrompue",
   [3182]="Soie d’araignée",[4337]="Soie d’araignée épaisse",[10285]="Soie des ombres",
+  [2318]="Cuir léger",[2319]="Cuir moyen",[4234]="Cuir lourd",[4304]="Cuir épais",[8170]="Cuir robuste",
+  [2934]="Lanières de cuir déchirées",[783]="Peau légère",[4232]="Peau moyenne",[4235]="Peau lourde",[8169]="Peau épaisse",[8171]="Peau robuste",
 }
 function ns.ClothDropRate(rate)
   if type(rate)~="number" or rate<=0 then return "Taux inconnu" end
@@ -114,8 +145,8 @@ function ns.AddClothTooltip(tooltip,data,expectedGuid)
   local guid=UnitGUID(unit)
   if issecretvalue and issecretvalue(guid) then return end
   if expectedGuid and guid~=expectedGuid then return end
-  local rows=ns.ClothData[npcID(guid)]
-  if not rows then return end
+  local rows=lootRows(npcID(guid),true)
+  if #rows==0 then return end
   if not detailsFrame then
     detailsFrame=CreateFrame("Frame","DeliriumClothDetails",UIParent,"BackdropTemplate")
     detailsFrame:SetFrameStrata("TOOLTIP");detailsFrame:SetClampedToScreen(true);detailsFrame:EnableMouse(false)
@@ -125,6 +156,9 @@ function ns.AddClothTooltip(tooltip,data,expectedGuid)
     detailsFrame.footer=detailsFrame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall");detailsFrame.footer:SetJustifyH("LEFT");detailsFrame.footer:SetText("Taux de la base ; le butin peut varier sur Forever.")
     detailsFrame.rows={}
   end
+  local hasCloth,hasSkin=false,false
+  for _,row in ipairs(rows)do if row[3]=="skin" then hasSkin=true else hasCloth=true end end
+  detailsFrame.title:SetText((hasCloth and hasSkin and "Tissus et dépeçage" or hasSkin and "Dépeçage possible" or "Tissus possibles").." · ForeverDB")
   local width=math.max(280,math.min(420,tooltip.GetWidth and tooltip:GetWidth() or 320))
   local height=64+#rows*22
   detailsFrame:SetSize(width,height);detailsFrame:ClearAllPoints()
@@ -142,7 +176,7 @@ function ns.AddClothTooltip(tooltip,data,expectedGuid)
     local icon=C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id) or 134400
     line.name:ClearAllPoints();line.name:SetPoint("TOPLEFT",12,-34-(index-1)*22);line.name:SetWidth(width-116)
     line.rate:ClearAllPoints();line.rate:SetPoint("TOPRIGHT",-12,-34-(index-1)*22);line.rate:SetWidth(90)
-    line.name:SetText("|T"..icon..":14:14|t "..ns.Text(name));line.rate:SetText(ns.ClothDropRate(rate));line.name:Show();line.rate:Show()
+    line.name:SetText("|T"..icon..":14:14|t "..(record[3]=="skin" and "Dépeçage : " or "")..ns.Text(name));line.rate:SetText(ns.ClothDropRate(rate));line.name:Show();line.rate:Show()
   end
   for index=#rows+1,#detailsFrame.rows do detailsFrame.rows[index].name:Hide();detailsFrame.rows[index].rate:Hide()end
   detailsFrame.footer:ClearAllPoints();detailsFrame.footer:SetPoint("TOPLEFT",12,-40-#rows*22);detailsFrame.footer:SetWidth(width-24)

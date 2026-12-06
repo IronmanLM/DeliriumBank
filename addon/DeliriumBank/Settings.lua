@@ -40,6 +40,11 @@ function ns.RenderConfig()
   for _,enabled in pairs(share.containers)do if enabled then checked=checked+1 end end
   for _ in pairs(ns.SelectedInventory())do readable=readable+1 end
   local clothStatus,hidden=ns.ClothStatus()
+  if prefs.skinningIcons then
+    local get=C_CVar and C_CVar.GetCVar or GetCVar
+    local names=get and get("nameplateShowEnemies")
+    hidden=hidden or names=="0" or names==false
+  end
   local clothHelp="Affiche près des noms ennemis les tissus possibles de la base ForeverDB, ainsi que leurs taux dans un bloc attaché à l’infobulle de l’ennemi. Les barres de nom ennemies doivent être visibles. Le butin n’est pas garanti.\n\n"..clothStatus.."\n"..ns.ClothTargetStatus()
   if ns.ClothError then clothHelp=clothHelp.."\nDiagnostic : "..ns.ClothError end
   local shareHelp="Partage interne aux membres de Délirium équipés de l’addon. Seuls les emplacements cochés sont transmis, sans objets liés ni pierre de foyer.\nVisitez la banque après installation pour relever le détail par onglet.\nSkippy conserve son chemin existant vers Discord ; les autres personnages sont partagés en jeu."
@@ -53,6 +58,9 @@ function ns.RenderConfig()
     {text="Icônes de tissu sur les ennemis",value=prefs.clothIcons and "Activées" or "Désactivées",help=clothHelp,click=function()ns.SetClothIcons(not (ns.Private().preferences or {}).clothIcons)end},
     {text="Afficher les taux dans l’infobulle",indent=true,value=prefs.clothTooltip~=false and "Oui" or "Non",disabled=not prefs.clothIcons,help="Affiche ou masque uniquement le bloc de tissus attaché à l’infobulle ennemie. Les icônes et leur seuil restent inchangés. L’infobulle d’origine du jeu reste toujours affichée.",click=function()ns.SetClothTooltip(prefs.clothTooltip==false)end},
     {text="Taux minimum de tissu (%)",value="Valider",number=true,help="Entre 0 et 100, puis Entrée ou Valider. Seules les icônes de tissus dont le taux atteint ce seuil sont affichées. Avec un seuil positif, les taux inconnus sont exclus. 0 affiche tout. Le bloc de détail conserve tous les taux."},
+    {text="Icônes de dépeçage sur les ennemis",value=prefs.skinningIcons and "Activées" or "Désactivées",help="Affiche les cuirs, peaux et écailles obtenus au dépeçage des créatures répertoriées dans ForeverDB, séparément du butin normal. Les barres de nom ennemies doivent être visibles. Les taux de la base ne garantissent pas le butin ni votre capacité à dépecer la cible.",click=function()ns.SetSkinningIcons(not (ns.Private().preferences or {}).skinningIcons)end},
+    {text="Afficher les taux de dépeçage",indent=true,value=prefs.skinningTooltip~=false and "Oui" or "Non",disabled=not prefs.skinningIcons,help="Ajoute les matériaux et probabilités de dépeçage au bloc sous l’infobulle ennemie, sans modifier les informations du jeu. Ce réglage est indépendant des tissus.",click=function()ns.SetSkinningTooltip(prefs.skinningTooltip==false)end},
+    {text="Taux minimum de dépeçage (%)",value="Valider",number=true,getNumber=ns.SkinningMinimum,setNumber=ns.SetSkinningMinimum,help="Entre 0 et 100. Avec 30, seules les icônes dont le taux de dépeçage atteint au moins 30 % sont affichées. 0 affiche tout ; les taux inconnus sont exclus avec un seuil positif. Le détail conserve tous les taux."},
     {title="Partage avec la guilde · ce personnage"},
     {text="Partager les emplacements sélectionnés",value=share.enabled and (checked==0 and "Oui · vide" or "Oui") or "Non",help=shareHelp,click=function()share.enabled=not share.enabled;ns.ConfigChanged()end},
   }
@@ -68,7 +76,7 @@ function ns.RenderConfig()
     entries[#entries+1]={text="Banque · onglet "..(id-first+1),value=share.containers[id] and "Oui" or "Non",help="Visitez la banque pour relever cet onglet. Il reste privé lorsque ce réglage est Non.",disabled=not share.enabled,click=function()share.containers[bank]=not share.containers[bank];ns.ConfigChanged()end}
   end
   entries[#entries+1]={text="Partages des membres connectés",value="Synchroniser",help=ns.ShareStatus or "Recherche les relevés des membres connectés équipés de l’addon.",click=function()ns.RequestInventory()end}
-  if hidden then entries[#entries+1]={text="Barres de nom ennemies",value="Afficher",help="Les icônes de tissu sont activées, mais les barres ennemies sont masquées. Ce bouton les affiche hors combat.",disabled=InCombatLockdown and InCombatLockdown(),click=ns.ShowEnemyNameplates}end
+  if hidden then entries[#entries+1]={text="Barres de nom ennemies",value="Afficher",help="Les icônes de tissu ou de dépeçage sont activées, mais les barres ennemies sont masquées. Ce bouton les affiche hors combat.",disabled=InCombatLockdown and InCombatLockdown(),click=ns.ShowEnemyNameplates}end
   for _,pool in ipairs({panel.rows,panel.fixedRows})do for _,row in pairs(pool)do row.used=false end end
   local width=panel.scroll.content:GetWidth()
   local y=0
@@ -83,7 +91,7 @@ function ns.RenderConfig()
       row.toggle=helpers.button(row,"",420,0,120,function(self)if self.action then self.action();ns.RenderConfig()end end)
       row.input=CreateFrame("EditBox",nil,row,"InputBoxTemplate");row.input:SetSize(64,26);row.input:SetAutoFocus(false);row.input:SetMaxLetters(6)
       row.input:SetScript("OnEnterPressed",function(self)if row.toggle.action then row.toggle.action();ns.RenderConfig()end end)
-      row.input:SetScript("OnEscapePressed",function(self)self:SetText(tostring(ns.ClothMinimum()));self:ClearFocus()end)
+      row.input:SetScript("OnEscapePressed",function(self)self:SetText(tostring((row.getNumber or ns.ClothMinimum)()));self:ClearFocus()end)
       row.help=CreateFrame("Button",nil,row);row.help:SetSize(22,26)
       row.help.label=helpers.label(row.help,"|cffcbb37c?|r",5,-5,16)
       for _,control in ipairs({row,row.toggle,row.help})do control:SetScript("OnEnter",tooltip);control:SetScript("OnLeave",leave)end
@@ -94,11 +102,13 @@ function ns.RenderConfig()
     row.label:ClearAllPoints();row.label:SetPoint("TOPLEFT",entry.indent and 16 or 0,-5)
     row.label:SetWidth(entry.title and width or width-(entry.number and 256 or 174));row.label:SetText(entry.title and ("|cffffd36b"..entry.title.."|r") or entry.text)
     row.toggle:ClearAllPoints();row.toggle:SetPoint("TOPRIGHT",0,0);row.toggle:SetWidth(132)
+    row.getNumber=entry.getNumber or ns.ClothMinimum
+    row.setNumber=entry.setNumber or ns.SetClothMinimum
     row.toggle:SetText(entry.value or "");row.toggle:SetShown(not entry.title);row.toggle:SetEnabled(not entry.disabled);row.toggle.action=entry.number and function()
-      local ok=ns.SetClothMinimum(row.input:GetText());if not ok then row.input:SetText(tostring(ns.ClothMinimum()))end;row.input:ClearFocus()
+      local ok=row.setNumber(row.input:GetText());if not ok then row.input:SetText(tostring(row.getNumber()))end;row.input:ClearFocus()
     end or entry.click
     row.input:ClearAllPoints();row.input:SetPoint("TOPRIGHT",-144,0);row.input:SetShown(entry.number==true)
-    if entry.number and not row.input:HasFocus() then row.input:SetText(tostring(ns.ClothMinimum()))end
+    if entry.number and not row.input:HasFocus() then row.input:SetText(tostring(row.getNumber()))end
     row.action=entry.click;row.disabled=entry.disabled
     row.help:ClearAllPoints();row.help:SetPoint("TOPRIGHT",entry.number and -222 or -140,0);row.help:SetShown(entry.help~=nil)
     for _,control in ipairs({row,row.toggle,row.help})do control.helpTitle=entry.text;control.helpText=entry.help end

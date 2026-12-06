@@ -32,7 +32,7 @@ Aucune préférence, aucun relevé de banque ou courrier personnel n’est inclu
 ```powershell
 npm ci --ignore-scripts
 npm test
-./tools/build-wowup-release.ps1 -Tag v1.9.13
+./tools/build-wowup-release.ps1 -Tag v1.9.14
 ```
 
 Le script lit la version et l’interface dans `addon/DeliriumBank/DeliriumBank.toc`, vérifie tous les fichiers chargés et crée :
@@ -50,3 +50,7 @@ Pour la première publication, suivre `PUBLICATION.md`.
 Les notices et licences des données ForeverDB sont conservées dans `addon/DeliriumBank/licenses/`. La provenance exacte figure dans [CLOTH-DATA-SOURCES.md](addon/DeliriumBank/CLOTH-DATA-SOURCES.md). Le script `tools/update-cloth-data.mjs` permet de régénérer l’extraction. Ces notices concernent les données tierces ; elles ne constituent pas une déclaration de licence générale du code original de l’addon.
 
 Guide officiel : [installation depuis une URL dans WowUp](https://wowup.io/guide/get-addons/overview).
+
+## Dépeçage
+
+Dans Configuration, activez les icônes de dépeçage. Le seuil minimum et l’affichage des taux sont indépendants des tissus. Les données intégrées ForeverDB proviennent de sa table de dépeçage, avec une couverture partielle de 410 créatures et 28 matériaux. Les taux sont indicatifs et ne vérifient pas votre compétence. Après mise à jour en 1.9.14, relancez complètement le jeu.

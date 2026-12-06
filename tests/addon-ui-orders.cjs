@@ -150,7 +150,7 @@ GameTooltip.HookScript=function(self,event,fn)self.hooks=self.hooks or {};self.h
 local clearTooltip=GameTooltip.ClearLines
 GameTooltip.ClearLines=function(self)clearTooltip(self);self.values={};if self.hooks and self.hooks.OnTooltipCleared then self.hooks.OnTooltipCleared(self)end end
 `);
-  for(const file of ['LocalModel.lua','Settings.lua','DeliriumBank.lua','Orders.lua','Bags.lua','Sharing.lua','ClothData.lua','Cloth.lua','Mail.lua','UI.lua','Minimap.lua'])run(fs.readFileSync('addon/DeliriumBank/'+file,'utf8'));
+  for(const file of ['LocalModel.lua','Settings.lua','DeliriumBank.lua','Orders.lua','Bags.lua','Sharing.lua','ClothData.lua','SkinningData.lua','Cloth.lua','Mail.lua','UI.lua','Minimap.lua'])run(fs.readFileSync('addon/DeliriumBank/'+file,'utf8'));
   run(`fire('PLAYER_ENTERING_WORLD');flush()`);
   const initial=result('table.concat(outbox,"\\n")');run('outbox={}');
   const initialMessages=initial?initial.split('\n'):[];
@@ -613,3 +613,40 @@ DeliriumBankAPI.SetBagReplacement(true);mockCombat=true;OpenAllBags();flush()
 assert(nativeOpen,'chemin natif préservé en combat')
 `);
 console.log('Sacs automatiques : appels imbriqués des métiers, conteneurs directs et désactivation vérifiés.');
+const skinClient=client('Lecteur Dépeçage');
+skinClient.run(`
+mockUnits={nameplate1={guid='Creature-0-1-2-3-213-000001',hostile=true}}
+local plate=CreateFrame('Frame',nil,UIParent);plate.UnitFrame={name=plate:CreateFontString()};plate.namePlateUnitToken='nameplate1'
+C_NamePlate={GetNamePlateForUnit=function()return plate end,GetNamePlates=function()return{plate}end}
+C_Item.GetItemIconByID=function(id)return id end
+local p=DeliriumBankPrivate.preferences or {};DeliriumBankPrivate.preferences=p
+assert(not p.skinningIcons and DeliriumBankAPI.SkinningData[213][1][1]==2318,'données réelles distinctes du loot normal')
+DeliriumBankAPI.SetSkinningIcons(true)
+assert(plate.deliriumCloth[1].shown and plate.deliriumCloth[1].texture==2318,'cuir léger sur créature connue sans activer les tissus')
+assert(DeliriumBankAPI.SetSkinningMinimum('66,35'));assert(plate.deliriumCloth[1].shown,'seuil inclusif à 66,35 %')
+assert(DeliriumBankAPI.SetSkinningMinimum(67));assert(not plate.deliriumCloth[1].shown,'taux inférieur masqué')
+assert(not DeliriumBankAPI.SetSkinningMinimum(101) and DeliriumBankAPI.SkinningMinimum()==67,'valeur invalide refusée')
+GameTooltip.unit='nameplate1';GameTooltip:ClearLines();GameTooltip:AddLine('Nom, niveau et dépeçable');GameTooltip:Show()
+clothTooltipCallback(GameTooltip,{});flush()
+assert(DeliriumClothDetails.shown and DeliriumClothDetails.title:GetText():find('Dépeçage'))
+assert(DeliriumClothDetails.rows[1].name:GetText():find('Cuir léger') and DeliriumClothDetails.rows[1].rate:GetText()=='66,35 %','taux de la source dans le détail, indépendant du seuil')
+assert(#GameTooltip.lines==1 and GameTooltip.lines[1]=='Nom, niveau et dépeçable','infobulle native conservée')
+DeliriumBankAPI.SetSkinningTooltip(false);clothTooltipCallback(GameTooltip,{});flush();assert(not DeliriumClothDetails.shown)
+DeliriumBankAPI.SetSkinningTooltip(true);DeliriumBankAPI.SetSkinningMinimum(0)
+-- Une créature ayant les deux catégories garde les réglages indépendants.
+DeliriumBankAPI.ClothData[213]={{2589,5000}};DeliriumBankAPI.SetClothIcons(true)
+assert(plate.deliriumCloth[1].texture==2589 and plate.deliriumCloth[2].texture==2318)
+DeliriumBankAPI.SetClothTooltip(false);clothTooltipCallback(GameTooltip,{});flush()
+assert(DeliriumClothDetails.title:GetText():find('Dépeçage') and not DeliriumClothDetails.rows[1].name:GetText():find('Étoffe'))
+DeliriumBankAPI.SetSkinningIcons(false)
+assert(plate.deliriumCloth[1].shown and plate.deliriumCloth[1].texture==2589 and not plate.deliriumCloth[2].shown,'désactiver les cuirs conserve les tissus')
+DeliriumBankAPI.ToggleUI(4)
+local skinRow
+for _,row in ipairs(DeliriumBankConfigScroll.rows or {})do if row.label and row.label:GetText()=='Taux minimum de dépeçage (%)'then skinRow=row end end
+-- Les lignes sont stockées sur le panneau de configuration.
+for _,row in ipairs(frames)do if row.label and row.label:GetText()=='Taux minimum de dépeçage (%)'then skinRow=row end end
+assert(skinRow and skinRow.input:IsShown(),'réglage accessible dans la configuration')
+skinRow.input:SetText('30');skinRow.toggle.scripts.OnClick(skinRow.toggle)
+assert(DeliriumBankAPI.SkinningMinimum()==30 and DeliriumBankAPI.ClothMinimum()==0,'champ de dépeçage indépendant du seuil tissu')
+`);
+console.log('Dépeçage : base dédiée, seuil inclusif, options indépendantes et infobulle native conservée.');

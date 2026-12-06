@@ -1,3 +1,12 @@
+# Delirium Bank 1.9.14
+
+- Icônes de dépeçage sur les créatures connues : cuirs, peaux et écailles.
+- Activation, seuil minimum inclusif et affichage des taux réglables indépendamment des tissus.
+- Les taux rejoignent le bloc sous l’infobulle sans modifier son contenu natif.
+- Extraction de D.skin de ForeverDB : 410 créatures et 28 matériaux, provenance et licences conservées. Couverture partielle ; ne vérifie pas la compétence de dépeçage du joueur.
+
+Validation : suite complète, données réelles de cuir léger, seuils, réglages indépendants et conservation de l’infobulle native. Relancer WoW pour charger le nouveau fichier de données.
+
 # Delirium Bank 1.9.13
 
 - Les ouvertures automatiques imbriquées, notamment celles des métiers, conservent Délirium au lieu de basculer sa fermeture.
