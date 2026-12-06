@@ -1,3 +1,12 @@
+# Delirium Bank 1.9.10
+
+- Recherche automatique des relevés des membres déjà présents à la connexion et à l’entrée dans la guilde.
+- Les demandes de synchronisation ne coupent plus les relevés fragmentés en cours d’envoi.
+- Les changements d’autorisation continuent d’annuler immédiatement les fragments qui ne doivent plus être partagés.
+- Les réglages existants sont conservés ; la configuration indique Oui · vide si le partage est activé sans emplacement sélectionné.
+
+Validation : échanges réciproques entre deux clients simulés, arrivée après le premier envoi, demande pendant un relevé fragmenté, retrait et exclusions.
+
 # Delirium Bank 1.9.9
 
 - Sacs regroupés ou séparés : dix cases par ligne ; composants et trousseau à droite, monnaie affichée.

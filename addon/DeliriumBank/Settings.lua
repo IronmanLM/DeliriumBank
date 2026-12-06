@@ -14,7 +14,7 @@ function ns.SharingPrefs()
   return private.sharing[key]
 end
 function ns.ConfigChanged()
-  if ns.RefreshSharing then ns.RefreshSharing(true) end
+  if ns.RefreshSharing then ns.RefreshSharing(true,true) end
   if ns.RefreshClothIcons then ns.RefreshClothIcons() end
   if ns.RefreshUI then ns.RefreshUI() end
 end
@@ -36,10 +36,15 @@ function ns.RenderConfig()
   if not panel or not panel:IsShown() then return end
   local prefs=ns.Private().preferences or {};ns.Private().preferences=prefs
   local share=ns.SharingPrefs()
+  local checked,readable=0,0
+  for _,enabled in pairs(share.containers)do if enabled then checked=checked+1 end end
+  for _ in pairs(ns.SelectedInventory())do readable=readable+1 end
   local clothStatus,hidden=ns.ClothStatus()
   local clothHelp="Affiche près des noms ennemis les tissus possibles de la base ForeverDB, ainsi que leurs taux dans un bloc attaché à l’infobulle de l’ennemi. Les barres de nom ennemies doivent être visibles. Le butin n’est pas garanti.\n\n"..clothStatus.."\n"..ns.ClothTargetStatus()
   if ns.ClothError then clothHelp=clothHelp.."\nDiagnostic : "..ns.ClothError end
   local shareHelp="Partage interne aux membres de Délirium équipés de l’addon. Seuls les emplacements cochés sont transmis, sans objets liés ni pierre de foyer.\nVisitez la banque après installation pour relever le détail par onglet.\nSkippy conserve son chemin existant vers Discord ; les autres personnages sont partagés en jeu."
+  shareHelp=shareHelp.."\n\n"..checked.." emplacement(s) coché(s), "..readable.." relevé(s) disponible(s)."
+  if ns.ShareStatus then shareHelp=shareHelp.."\n"..ns.ShareStatus end
   local entries={
     {title="Configuration · "..(ns.PlayerName or "Personnage")},
     {text="Présentation des sacs",value=prefs.bagMode=="separate" and "Séparés" or "Regroupés",help="Le sac de composants reste séparé à droite dans les deux modes.",click=function()ns.SetBagMode(prefs.bagMode=="separate" and "combined" or "separate")end},
@@ -49,7 +54,7 @@ function ns.RenderConfig()
     {text="Afficher les taux dans l’infobulle",indent=true,value=prefs.clothTooltip~=false and "Oui" or "Non",disabled=not prefs.clothIcons,help="Affiche ou masque uniquement le bloc de tissus attaché à l’infobulle ennemie. Les icônes et leur seuil restent inchangés. L’infobulle d’origine du jeu reste toujours affichée.",click=function()ns.SetClothTooltip(prefs.clothTooltip==false)end},
     {text="Taux minimum de tissu (%)",value="Valider",number=true,help="Entre 0 et 100, puis Entrée ou Valider. Seules les icônes de tissus dont le taux atteint ce seuil sont affichées. Avec un seuil positif, les taux inconnus sont exclus. 0 affiche tout. Le bloc de détail conserve tous les taux."},
     {title="Partage avec la guilde · ce personnage"},
-    {text="Partager les emplacements sélectionnés",value=share.enabled and "Oui" or "Non",help=shareHelp,click=function()share.enabled=not share.enabled;ns.ConfigChanged()end},
+    {text="Partager les emplacements sélectionnés",value=share.enabled and (checked==0 and "Oui · vide" or "Oui") or "Non",help=shareHelp,click=function()share.enabled=not share.enabled;ns.ConfigChanged()end},
   }
   for id=0,5 do
     local bag=id

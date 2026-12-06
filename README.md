@@ -21,7 +21,7 @@ Dépôt : https://github.com/IronmanLM/DeliriumBank. Aucun projet CurseForge n�
 
 - `/deliriumbank config` : réglages, fenêtre conservée en combat et partage par emplacement.
 - `/deliriumbank courrier` : notifications et en-têtes disponibles ; montants inconnus si le jeu ne les transmet pas.
-- Le partage des nouveaux personnages est désactivé par défaut. Les membres équipés de l’addon voient les emplacements explicitement partagés sur le canal de guilde.
+- Le partage des nouveaux personnages est désactivé par défaut. Quand il est activé, chaque sac/onglet à transmettre doit aussi être coché. La connexion recherche automatiquement les relevés déjà partagés par les membres présents ; le bouton Synchroniser permet de relancer cette recherche. Les membres équipés de l’addon voient les emplacements explicitement partagés sur le canal de guilde.
 - Le stock de Grandgourou Skippy conserve son partage existant. L’installation de l’addon sur un autre PC n’installe aucun service Discord ou synchronisation externe.
 - Les tissus utilisent une base externe intégrée : les pourcentages peuvent différer du butin réel sur Forever.
 
@@ -32,7 +32,7 @@ Aucune préférence, aucun relevé de banque ou courrier personnel n’est inclu
 ```powershell
 npm ci --ignore-scripts
 npm test
-./tools/build-wowup-release.ps1 -Tag v1.9.9
+./tools/build-wowup-release.ps1 -Tag v1.9.10
 ```
 
 Le script lit la version et l’interface dans `addon/DeliriumBank/DeliriumBank.toc`, vérifie tous les fichiers chargés et crée :

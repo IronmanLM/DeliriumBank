@@ -3,6 +3,8 @@ ns = ns or DeliriumBankAPI
 local PREFIX="DELIBANK_INV1"
 local assemblies,queue,pumping,queued={}, {},false,false
 local generation=0
+local replyAfterPump=false
+local discoveryRequested=false
 local function member()return GetGuildInfo("player")=="Délirium" and GetCurrentRegion()==3 end
 local function canonical(name)
   if type(Ambiguate)=="function" then name=Ambiguate(name,"none")end
@@ -52,7 +54,11 @@ local function publicPart(selected,bank,force)
 end
 local function pump()
   local message=table.remove(queue,1)
-  if not message then pumping=false;return end
+  if not message then
+    pumping=false
+    if replyAfterPump then replyAfterPump=false;ns.RefreshSharing(true)end
+    return
+  end
   if member() then
     local ok,result=pcall(C_ChatInfo.SendAddonMessage,PREFIX,message,"GUILD")
     if not ok or (type(result)=="number" and result~=0) then
@@ -65,7 +71,7 @@ local function send(message)
   queue[#queue+1]=message
   if not pumping then pumping=true;C_Timer.After(0.1,pump)end
 end
-function ns.RefreshSharing(force)
+function ns.RefreshSharing(force,permissionsChanged)
   if not ns.PlayerKey or not member() then return end
   local prefs=ns.SharingPrefs();local selected=ns.SelectedInventory()
   -- Le chemin Discord existant reste limité à Skippy, avec les mêmes choix.
@@ -83,10 +89,11 @@ function ns.RefreshSharing(force)
   if not force and ns.lastShareSignature==fingerprint then return end
   ns.lastShareSignature=fingerprint
   if not C_ChatInfo or not C_ChatInfo.SendAddonMessage then return end
+  if permissionsChanged then queue={};replyAfterPump=false
+  elseif pumping then replyAfterPump=true;return end
   if queued and not force then return end
   queued=true;generation=generation+1;local scheduled=generation
-  -- Remplacer les fragments en attente lorsque les autorisations changent.
-  if force then queue={}end
+  -- Une demande de synchronisation ne doit pas couper un relevé en cours.
   C_Timer.After(0.8,function()
     if scheduled~=generation then return end
     queued=false
@@ -156,8 +163,14 @@ function ns.ReceiveInventory(prefix,message,channel,sender)
   if ns.RefreshUI then ns.RefreshUI()end
 end
 local events=CreateFrame("Frame")
-for _,event in ipairs({"CHAT_MSG_ADDON","PLAYER_ENTERING_WORLD"})do events:RegisterEvent(event)end
+for _,event in ipairs({"CHAT_MSG_ADDON","PLAYER_ENTERING_WORLD","PLAYER_GUILD_UPDATE"})do events:RegisterEvent(event)end
 events:SetScript("OnEvent",function(_,event,...)
   if event=="CHAT_MSG_ADDON" then ns.ReceiveInventory(...)
-  elseif member() and C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)end
+  elseif member() and C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+    C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
+    if not discoveryRequested then
+      discoveryRequested=true
+      C_Timer.After(3,function()if member() then ns.RequestInventory()end end)
+    end
+  else discoveryRequested=false end
 end)

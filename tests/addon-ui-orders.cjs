@@ -145,8 +145,10 @@ local clearTooltip=GameTooltip.ClearLines
 GameTooltip.ClearLines=function(self)clearTooltip(self);self.values={};if self.hooks and self.hooks.OnTooltipCleared then self.hooks.OnTooltipCleared(self)end end
 `);
   for(const file of ['LocalModel.lua','Settings.lua','DeliriumBank.lua','Orders.lua','Bags.lua','Sharing.lua','ClothData.lua','Cloth.lua','Mail.lua','UI.lua'])run(fs.readFileSync('addon/DeliriumBank/'+file,'utf8'));
-  run(`fire('PLAYER_ENTERING_WORLD');flush();outbox={}`);
-  return{run,result,messages:()=>{const text=result('table.concat(outbox,"\\n")');run('outbox={}');return text?text.split('\n'):[];},receiveInventory:(messages,sender)=>{for(const message of messages)run(`DeliriumBankAPI.ReceiveInventory('DELIBANK_INV1',${JSON.stringify(message)},'GUILD',${JSON.stringify(sender)})`);},receive:(messages,sender)=>{for(const message of messages)run(`DeliriumBankAPI.ReceiveOrders('DELIBANK_ORD1',${JSON.stringify(message)},'GUILD',${JSON.stringify(sender)})`);}};
+  run(`fire('PLAYER_ENTERING_WORLD');flush()`);
+  const initial=result('table.concat(outbox,"\\n")');run('outbox={}');
+  const initialMessages=initial?initial.split('\n'):[];
+  return{run,result,initialMessages,messages:()=>{const text=result('table.concat(outbox,"\\n")');run('outbox={}');return text?text.split('\n'):[];},receiveInventory:(messages,sender)=>{for(const message of messages)run(`DeliriumBankAPI.ReceiveInventory('DELIBANK_INV1',${JSON.stringify(message)},'GUILD',${JSON.stringify(sender)})`);},receive:(messages,sender)=>{for(const message of messages)run(`DeliriumBankAPI.ReceiveOrders('DELIBANK_ORD1',${JSON.stringify(message)},'GUILD',${JSON.stringify(sender)})`);}};
 }
 const alice=client('Grandgourou Skippy');
 alice.run(`
@@ -312,6 +314,33 @@ sharingPeer.run("assert(next(DeliriumBankPrivate.guildShares['Délirium']['membr
 sharingPeer.receiveInventory(sharedMessages,'Membre Partage');sharingPeer.run("assert(next(DeliriumBankPrivate.guildShares['Délirium']['membre partage'].sections)==nil,'un ancien partage ne rétablit pas un retrait')");
 sharing.run("clock=clock+30;DeliriumBankAPI.ReceiveInventory('DELIBANK_INV1','Q1','GUILD','Membre Tardif');flush()")
 assert.ok(sharing.messages().length>0,'un ancien partage désactivé répond par un retrait aux connexions tardives');
+const busyMember=client('Relevé Occupé');
+busyMember.run(`
+local prefs=DeliriumBankAPI.SharingPrefs();prefs.enabled=true;prefs.containers[0]=true
+local section=DeliriumBankPrivate.characters[DeliriumBankAPI.PlayerKey].bags.containers[0]
+for i=1,30 do section.items[#section.items+1]={id=5000+i,name='Objet long '..i,count=1,bound=false}end
+DeliriumBankAPI.ConfigChanged()
+C_Timer.After(1,function()DeliriumBankAPI.ReceiveInventory('DELIBANK_INV1','Q1','GUILD','Membre arrivant')end)
+flush()
+`);
+const busyMessages=busyMember.messages();const transfers=new Map();
+for(const message of busyMessages){const m=message.match(/^(\d+)\|(\d+)\|(\d+)\|/);if(!m)continue;const state=transfers.get(m[1])||{total:+m[3],parts:new Set()};state.parts.add(+m[2]);transfers.set(m[1],state);}
+assert.ok(transfers.size>=2,'une réponse complète est réémise pour le membre arrivé pendant la transmission');
+for(const transfer of transfers.values())assert.equal(transfer.parts.size,transfer.total,'une demande de synchronisation ne coupe pas un relevé fragmenté');
+const firstMember=client('Premier Membre');
+firstMember.run(`
+local prefs=DeliriumBankAPI.SharingPrefs();prefs.enabled=true;prefs.containers[0]=true
+DeliriumBankAPI.ConfigChanged();flush()
+`);
+firstMember.messages(); // Son premier envoi est passé avant l’arrivée de la seconde cliente.
+const lateMember=client('Seconde Membre');
+assert.ok(lateMember.initialMessages.includes('Q1'),'connexion : recherche automatique des relevés des membres déjà présents');
+firstMember.receiveInventory(lateMember.initialMessages,'Seconde Membre');firstMember.run('flush()');
+lateMember.receiveInventory(firstMember.messages(),'Premier Membre');
+lateMember.run("assert(DeliriumBankPrivate.guildShares['Délirium']['premier membre'].sections[0].items[1].count==7,'la nouvelle connexion reçoit le partage émis avant son arrivée')");
+lateMember.run('local p=DeliriumBankAPI.SharingPrefs();p.enabled=true;p.containers[0]=true;DeliriumBankAPI.ConfigChanged();flush()');
+firstMember.receiveInventory(lateMember.messages(),'Seconde Membre');
+firstMember.run("assert(DeliriumBankPrivate.guildShares['Délirium']['seconde membre'].sections[0].items[1].count==7,'partage réciproque sans clic Synchroniser')");
 const legacy=client('Grandgourou Skippy');
 legacy.run(`
 local prefs=DeliriumBankAPI.SharingPrefs();assert(prefs.enabled and prefs.containers[0] and prefs.containers[6],'partage Skippy existant préservé')
