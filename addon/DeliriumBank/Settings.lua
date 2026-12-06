@@ -1,0 +1,109 @@
+local _, ns = ...
+ns = ns or DeliriumBankAPI
+function ns.SharingPrefs()
+  local private=ns.Private()
+  private.sharing=private.sharing or {}
+  local key=ns.PlayerKey or "pending"
+  if not private.sharing[key] then
+    -- Préserver le stock de guilde déjà autorisé sur Skippy.
+    local legacy=key=="Grandgourou Skippy-EU@forever"
+    local value={enabled=legacy,containers={}}
+    if legacy then for id=0,14 do value.containers[id]=true end end
+    private.sharing[key]=value
+  end
+  return private.sharing[key]
+end
+function ns.ConfigChanged()
+  if ns.RefreshSharing then ns.RefreshSharing(true) end
+  if ns.RefreshClothIcons then ns.RefreshClothIcons() end
+  if ns.RefreshUI then ns.RefreshUI() end
+end
+local panel,helpers
+local function tooltip(self)
+  if not self.helpText or not GameTooltip then return end
+  GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+  GameTooltip:AddLine(self.helpTitle or "Configuration",1,0.82,0.35)
+  GameTooltip:AddLine(self.helpText,0.85,0.85,0.85,true)
+  GameTooltip:Show()
+end
+local function leave()if GameTooltip then GameTooltip:Hide()end end
+function ns.CreateConfigPanel(parent,h)
+  panel,helpers=parent,h
+  panel.scroll=h.scroll(parent,"DeliriumBankConfigScroll",-246,300)
+  panel.rows={};panel.fixedRows={};panel.availableHeight=400
+end
+function ns.RenderConfig()
+  if not panel or not panel:IsShown() then return end
+  local prefs=ns.Private().preferences or {};ns.Private().preferences=prefs
+  local share=ns.SharingPrefs()
+  local clothStatus,hidden=ns.ClothStatus()
+  local clothHelp="Affiche près des noms ennemis les tissus possibles de la base ForeverDB, ainsi que leurs taux dans un bloc attaché à l’infobulle de l’ennemi. Les barres de nom ennemies doivent être visibles. Le butin n’est pas garanti.\n\n"..clothStatus.."\n"..ns.ClothTargetStatus()
+  if ns.ClothError then clothHelp=clothHelp.."\nDiagnostic : "..ns.ClothError end
+  local shareHelp="Partage interne aux membres de Délirium équipés de l’addon. Seuls les emplacements cochés sont transmis, sans objets liés ni pierre de foyer.\nVisitez la banque après installation pour relever le détail par onglet.\nSkippy conserve son chemin existant vers Discord ; les autres personnages sont partagés en jeu."
+  local entries={
+    {title="Configuration · "..(ns.PlayerName or "Personnage")},
+    {text="Présentation des sacs",value=prefs.bagMode=="separate" and "Séparés" or "Regroupés",help="Le sac de composants reste séparé à droite dans les deux modes.",click=function()ns.SetBagMode(prefs.bagMode=="separate" and "combined" or "separate")end},
+    {text="Remplacer les sacs Blizzard",value=prefs.replaceBags~=false and "Oui" or "Non",help="B utilise les sacs Délirium hors combat. Les sacs Blizzard restent accessibles en combat. Ce réglage se modifie hors combat.",disabled=InCombatLockdown and InCombatLockdown(),click=function()ns.SetBagReplacement(prefs.replaceBags==false)end},
+    {text="Garder la fenêtre ouverte en combat",value=prefs.keepOpenInCombat and "Oui" or "Non",help="Conserve les sacs Délirium visibles au passage en combat. Leur affichage et leur disposition restent figés puis sont actualisés après le combat. Le tri est indisponible ; B conserve le comportement Blizzard en combat.",click=function()prefs.keepOpenInCombat=not prefs.keepOpenInCombat end},
+    {text="Icônes de tissu sur les ennemis",value=prefs.clothIcons and "Activées" or "Désactivées",help=clothHelp,click=function()ns.SetClothIcons(not (ns.Private().preferences or {}).clothIcons)end},
+    {text="Afficher les taux dans l’infobulle",indent=true,value=prefs.clothTooltip~=false and "Oui" or "Non",disabled=not prefs.clothIcons,help="Affiche ou masque uniquement le bloc de tissus attaché à l’infobulle ennemie. Les icônes et leur seuil restent inchangés. L’infobulle d’origine du jeu reste toujours affichée.",click=function()ns.SetClothTooltip(prefs.clothTooltip==false)end},
+    {text="Taux minimum de tissu (%)",value="Valider",number=true,help="Entre 0 et 100, puis Entrée ou Valider. Seules les icônes de tissus dont le taux atteint ce seuil sont affichées. Avec un seuil positif, les taux inconnus sont exclus. 0 affiche tout. Le bloc de détail conserve tous les taux."},
+    {title="Partage avec la guilde · ce personnage"},
+    {text="Partager les emplacements sélectionnés",value=share.enabled and "Oui" or "Non",help=shareHelp,click=function()share.enabled=not share.enabled;ns.ConfigChanged()end},
+  }
+  for id=0,5 do
+    local bag=id
+    entries[#entries+1]={text=id==0 and "Sac à dos" or id==5 and "Sac de composants" or ("Sac "..id),value=share.containers[id] and "Oui" or "Non",help="Partage uniquement cet emplacement quand le partage général est activé.",disabled=not share.enabled,click=function()share.containers[bag]=not share.containers[bag];ns.ConfigChanged()end}
+  end
+  local B=Enum and Enum.BagIndex or {}
+  local first,last=B.CharacterBankTab_1 or B.Bank or 6,14
+  if B.AccountBankTab_1 then last=math.min(last,B.AccountBankTab_1-1)end
+  for id=first,last do
+    local bank=id
+    entries[#entries+1]={text="Banque · onglet "..(id-first+1),value=share.containers[id] and "Oui" or "Non",help="Visitez la banque pour relever cet onglet. Il reste privé lorsque ce réglage est Non.",disabled=not share.enabled,click=function()share.containers[bank]=not share.containers[bank];ns.ConfigChanged()end}
+  end
+  entries[#entries+1]={text="Partages des membres connectés",value="Synchroniser",help=ns.ShareStatus or "Recherche les relevés des membres connectés équipés de l’addon.",click=function()ns.RequestInventory()end}
+  if hidden then entries[#entries+1]={text="Barres de nom ennemies",value="Afficher",help="Les icônes de tissu sont activées, mais les barres ennemies sont masquées. Ce bouton les affiche hors combat.",disabled=InCombatLockdown and InCombatLockdown(),click=ns.ShowEnemyNameplates}end
+  for _,pool in ipairs({panel.rows,panel.fixedRows})do for _,row in pairs(pool)do row.used=false end end
+  local width=panel.scroll.content:GetWidth()
+  local y=0
+  for index,entry in ipairs(entries)do
+    local fixed=index<=7
+    local pool=fixed and panel.fixedRows or panel.rows
+    local slot=fixed and index or index-7
+    local row=pool[slot]
+    if not row then
+      row=CreateFrame("Button",nil,fixed and panel or panel.scroll.content)
+      row.label=helpers.label(row,"",0,-5,400)
+      row.toggle=helpers.button(row,"",420,0,120,function(self)if self.action then self.action();ns.RenderConfig()end end)
+      row.input=CreateFrame("EditBox",nil,row,"InputBoxTemplate");row.input:SetSize(64,26);row.input:SetAutoFocus(false);row.input:SetMaxLetters(6)
+      row.input:SetScript("OnEnterPressed",function(self)if row.toggle.action then row.toggle.action();ns.RenderConfig()end end)
+      row.input:SetScript("OnEscapePressed",function(self)self:SetText(tostring(ns.ClothMinimum()));self:ClearFocus()end)
+      row.help=CreateFrame("Button",nil,row);row.help:SetSize(22,26)
+      row.help.label=helpers.label(row.help,"|cffcbb37c?|r",5,-5,16)
+      for _,control in ipairs({row,row.toggle,row.help})do control:SetScript("OnEnter",tooltip);control:SetScript("OnLeave",leave)end
+      row:SetScript("OnClick",function(self)if self.action and not self.disabled then self.action();ns.RenderConfig()end end)
+      pool[slot]=row
+    end
+    row:ClearAllPoints();row:SetPoint("TOPLEFT",0,fixed and -(index-1)*34 or -y);row:SetSize(width,32)
+    row.label:ClearAllPoints();row.label:SetPoint("TOPLEFT",entry.indent and 16 or 0,-5)
+    row.label:SetWidth(entry.title and width or width-(entry.number and 256 or 174));row.label:SetText(entry.title and ("|cffffd36b"..entry.title.."|r") or entry.text)
+    row.toggle:ClearAllPoints();row.toggle:SetPoint("TOPRIGHT",0,0);row.toggle:SetWidth(132)
+    row.toggle:SetText(entry.value or "");row.toggle:SetShown(not entry.title);row.toggle:SetEnabled(not entry.disabled);row.toggle.action=entry.number and function()
+      local ok=ns.SetClothMinimum(row.input:GetText());if not ok then row.input:SetText(tostring(ns.ClothMinimum()))end;row.input:ClearFocus()
+    end or entry.click
+    row.input:ClearAllPoints();row.input:SetPoint("TOPRIGHT",-144,0);row.input:SetShown(entry.number==true)
+    if entry.number and not row.input:HasFocus() then row.input:SetText(tostring(ns.ClothMinimum()))end
+    row.action=entry.click;row.disabled=entry.disabled
+    row.help:ClearAllPoints();row.help:SetPoint("TOPRIGHT",entry.number and -222 or -140,0);row.help:SetShown(entry.help~=nil)
+    for _,control in ipairs({row,row.toggle,row.help})do control.helpTitle=entry.text;control.helpText=entry.help end
+    row.used=true;row:Show();if not fixed then y=y+34 end
+  end
+  for _,pool in ipairs({panel.rows,panel.fixedRows})do for _,row in pairs(pool)do if not row.used then row:Hide()end end end
+  panel.scroll.content:SetHeight(math.max(1,y))
+end
+function ns.ResizeConfig(width,height)
+  panel.availableHeight=height
+  panel.scroll:SetSize(width-24,math.max(90,height-246));panel.scroll.content:SetWidth(width-30)
+  ns.RenderConfig()
+end

@@ -1,0 +1,33 @@
+name: Prepare WowUp release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Build and verify Forever package
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: ./tools/build-wowup-release.ps1 -Tag $env:RELEASE_TAG
+      - name: Prepare draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $package = Get-ChildItem -LiteralPath dist -Filter '*-forever.zip' -File
+          if (@($package).Count -ne 1) { throw 'Archive Forever introuvable ou ambiguë.' }
+          gh release create $env:RELEASE_TAG $package.FullName 'dist/release.json' ($package.FullName + '.sha256') --verify-tag --draft --title ('Delirium Bank ' + $env:RELEASE_TAG) --notes-file CHANGELOG.md
+          if ($LASTEXITCODE -ne 0) { throw 'Création de la version GitHub refusée.' }
