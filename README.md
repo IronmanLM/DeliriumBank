@@ -32,7 +32,7 @@ Aucune préférence, aucun relevé de banque ou courrier personnel n’est inclu
 ```powershell
 npm ci --ignore-scripts
 npm test
-./tools/build-wowup-release.ps1 -Tag v1.9.10
+./tools/build-wowup-release.ps1 -Tag v1.9.11
 ```
 
 Le script lit la version et l’interface dans `addon/DeliriumBank/DeliriumBank.toc`, vérifie tous les fichiers chargés et crée :

@@ -1,3 +1,10 @@
+# Delirium Bank 1.9.11
+
+- Icône de minicarte : clic gauche pour ouvrir ou fermer, clic droit pour la configuration.
+- Position de l’icône mémorisée ; déplacement par glisser et compatibilité avec les tiroirs de boutons.
+
+Validation : ouverture, fermeture depuis les banques, configuration, déplacement, position et comportement en combat testés.
+
 # Delirium Bank 1.9.10
 
 - Recherche automatique des relevés des membres déjà présents à la connexion et à l’entrée dans la guilde.

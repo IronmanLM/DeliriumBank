@@ -120,6 +120,12 @@ function CreateFrame(kind,name,parent,template)
  return frame
 end
 UIParent=CreateFrame('Frame');UIParent:SetSize(3440,1440)
+Minimap=CreateFrame('Frame',nil,UIParent);Minimap:SetSize(160,160)
+function base:GetParent()return self.parent end
+function base:GetCenter()return 200,200 end
+function base:GetEffectiveScale()return 1 end
+function GetCursorPosition()return cursorX or 288,cursorY or 200 end
+function GetMinimapShape()return minimapShape or 'ROUND' end
 function fire(event,...)
  if event=='PLAYER_REGEN_DISABLED' then
   for _,frame in ipairs(frames)do if frame.driver=='combat' then
@@ -144,7 +150,7 @@ GameTooltip.HookScript=function(self,event,fn)self.hooks=self.hooks or {};self.h
 local clearTooltip=GameTooltip.ClearLines
 GameTooltip.ClearLines=function(self)clearTooltip(self);self.values={};if self.hooks and self.hooks.OnTooltipCleared then self.hooks.OnTooltipCleared(self)end end
 `);
-  for(const file of ['LocalModel.lua','Settings.lua','DeliriumBank.lua','Orders.lua','Bags.lua','Sharing.lua','ClothData.lua','Cloth.lua','Mail.lua','UI.lua'])run(fs.readFileSync('addon/DeliriumBank/'+file,'utf8'));
+  for(const file of ['LocalModel.lua','Settings.lua','DeliriumBank.lua','Orders.lua','Bags.lua','Sharing.lua','ClothData.lua','Cloth.lua','Mail.lua','UI.lua','Minimap.lua'])run(fs.readFileSync('addon/DeliriumBank/'+file,'utf8'));
   run(`fire('PLAYER_ENTERING_WORLD');flush()`);
   const initial=result('table.concat(outbox,"\\n")');run('outbox={}');
   const initialMessages=initial?initial.split('\n'):[];
@@ -561,3 +567,24 @@ C_ChatInfo.SendAddonMessage=function()return 7 end
 flush();assert(DeliriumBankAPI.CommError==true,'un refus du jeu est signalé, sans publication de chat')
 `);
 console.log('Interface et commandes : résumé sans émission, brouillon privé, échanges multi-clients, prise en charge, dépôt déclaré, validation, synchronisation tardive et filtrage de guilde validés.');
+
+const minimapClient=client('Accès Minicarte');
+minimapClient.run(`
+local b=DeliriumBankMinimapButton
+assert(b and b:GetParent()==Minimap)
+b.scripts.OnClick(b,'LeftButton');assert(DeliriumBankAPI.WindowShown())
+DeliriumBankAPI.ToggleUI(2)
+b.scripts.OnClick(b,'LeftButton');assert(not DeliriumBankAPI.WindowShown())
+b.scripts.OnClick(b,'LeftButton');assert(DeliriumBankWindow.tab==2 and DeliriumBankAPI.WindowShown())
+b.scripts.OnClick(b,'RightButton');assert(DeliriumBankWindow.tab==4)
+b.scripts.OnDragStart(b);assert(DeliriumBankPrivate.preferences.minimapAngle==0)
+assert(math.abs(b.point[4]-88)<0.001)
+cursorX=288;cursorY=288;minimapShape='SQUARE';b.scripts.OnUpdate(b)
+assert(math.abs(b.point[4]-88)<0.001 and math.abs(b.point[5]-88)<0.001)
+b.scripts.OnDragStop(b);assert(not b.scripts.OnUpdate)
+local shown=DeliriumBankAPI.WindowShown();b.scripts.OnClick(b,'LeftButton');assert(DeliriumBankAPI.WindowShown()==shown)
+flush();fire('PLAYER_ENTERING_WORLD');assert(math.abs(DeliriumBankPrivate.preferences.minimapAngle-45)<0.001)
+local oldPoint=b.point;b.parent=UIParent;fire('UI_SCALE_CHANGED');assert(b.point==oldPoint)
+mockCombat=true;b.scripts.OnClick(b,'LeftButton');assert(DeliriumBankAPI.WindowShown()==shown)
+`);
+console.log('Minicarte : ouverture, configuration, déplacement et position persistante vérifiés.');
