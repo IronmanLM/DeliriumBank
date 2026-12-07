@@ -1,3 +1,11 @@
+# Delirium Bank 1.9.18
+
+- Clic gauche simple sur les icônes de sacs : interception sécurisée avant le script Blizzard et ouverture directe de Délirium.
+- Sac à dos, sacs personnels et sac de composants couverts, sans déplacer ni recouvrir les boutons Offhand.
+- Script natif conservé pour le combat, le clic droit, les modificateurs, le dépôt avec un objet au curseur et la désactivation du remplacement.
+
+Validation : suite complète ; aucun clic natif exécuté lors des ouvertures Délirium simulées, vérification des exceptions et absence de wrappers dupliqués. Vérification réelle en mode Offhand après /reload.
+
 # Delirium Bank 1.9.17
 
 - Le remplacement vérifie la visibilité réelle des sacs Blizzard et masque les cadres encore visibles après CloseAllBags.

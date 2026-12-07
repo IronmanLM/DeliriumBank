@@ -735,3 +735,45 @@ DeliriumBankAPI.SetBagReplacement(false);ContainerFrameCombinedBags.shown=true;t
 assert(ContainerFrameCombinedBags:IsShown(),'désactivation respectée par la surveillance')
 `);
 console.log('Exclusivité : boutons de sacs, fermetures inefficaces, restauration tardive, onglet conservé et accès natif explicite.');
+const bagIcons=client('Clics sur icônes de sacs');
+bagIcons.run(`
+local base=getmetatable(UIParent).__index
+function base:GetAttribute(key)return self.attributes and self.attributes[key]end
+function base:CallMethod(method,...)return self[method](self,...)end
+function CursorHasItem()return cursorItem end
+function IsShiftKeyDown()return shiftDown end
+function IsControlKeyDown()return false end
+function IsAltKeyDown()return false end
+local wrapCount=0
+function SecureHandlerWrapScript(button,event,owner,snippet)
+ wrapCount=wrapCount+1
+ local pre=assert(load('return function(self,control,button,down)'..snippet..' end'))()
+ local native=button:GetScript(event)
+ button:SetScript(event,function(self,mouse,down)
+  if pre(self,owner,mouse,down)~=false then native(self,mouse,down)end
+ end)
+end
+local nativeClicks=0
+for _,name in ipairs({'MainMenuBarBackpackButton','CharacterBag0Slot','CharacterBag1Slot','CharacterBag2Slot','CharacterBag3Slot','CharacterReagentBag0Slot'})do
+ local b=CreateFrame('Button',name,UIParent);b:SetScript('OnClick',function()nativeClicks=nativeClicks+1 end)
+end
+fire('ADDON_LOADED','Blizzard_BagsBar');assert(wrapCount==6)
+for _,b in ipairs({MainMenuBarBackpackButton,CharacterBag0Slot,CharacterReagentBag0Slot})do
+ b.scripts.OnClick(b,'LeftButton',true);assert(not DeliriumBankAPI.WindowShown(),'pas de bascule au mouse down')
+ b.scripts.OnClick(b,'LeftButton',false);assert(DeliriumBankAPI.IsBagWindowShown())
+ b.scripts.OnClick(b,'LeftButton',false);assert(not DeliriumBankAPI.WindowShown())
+end
+assert(nativeClicks==0,'aucune ouverture native avant Délirium')
+MainMenuBarBackpackButton.scripts.OnClick(MainMenuBarBackpackButton,'RightButton',false);assert(nativeClicks==1,'options natives au clic droit')
+cursorItem=true;fire('CURSOR_CHANGED');CharacterBag0Slot.scripts.OnClick(CharacterBag0Slot,'LeftButton',false)
+assert(nativeClicks==2,'dépôt sur le sac natif conservé')
+cursorItem=false;fire('CURSOR_CHANGED');shiftDown=true;CharacterBag0Slot.scripts.OnClick(CharacterBag0Slot,'LeftButton',false)
+assert(nativeClicks==3,'clic modifié conservé');shiftDown=false
+DeliriumBankBagBindings:SetAttribute('state-combat','combat');mockCombat=true
+MainMenuBarBackpackButton.scripts.OnClick(MainMenuBarBackpackButton,'LeftButton',false);assert(nativeClicks==4,'script natif en combat sans modification du bouton')
+mockCombat=false;DeliriumBankBagBindings:SetAttribute('state-combat','normal');fire('PLAYER_REGEN_ENABLED')
+DeliriumBankAPI.SetBagReplacement(false)
+CharacterBag0Slot.scripts.OnClick(CharacterBag0Slot,'LeftButton',false);assert(nativeClicks==5,'désactivation rend le clic original')
+fire('UPDATE_BINDINGS');assert(wrapCount==6,'pas de wrappers empilés')
+`);
+console.log('Icônes de sacs : interception avant ouverture native, combat, dépôt et clics modifiés conservés.');

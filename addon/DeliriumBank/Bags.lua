@@ -3,6 +3,7 @@ ns = ns or DeliriumBankAPI
 local panel, widgets, pending, bypass, nativeOwner, guildOpening, manualNative
 local hooked, hookedFrames = {}, {}
 local bindingOwner, bindingButton
+local wrappedBagButtons={}
 local replacementWatch=CreateFrame("Frame")
 local function combat() return type(InCombatLockdown)=="function" and InCombatLockdown() end
 local function enabled()
@@ -415,6 +416,35 @@ function ns.UpdateBagBindings()
         bypass=true;ToggleAllBags();bypass=false
       end
     end)
+    bindingOwner.ToggleDeliriumBags=function()
+      if not combat()then bindingButton:GetScript("OnClick")(bindingButton,"LeftButton")end
+    end
+  end
+  bindingOwner:SetAttribute("replace-bags",enabled() and not ns.BagRenderError)
+  bindingOwner:SetAttribute("cursor-item",CursorHasItem and CursorHasItem() or false)
+  -- Intercepter AVANT le script Blizzard : un post-hook laisse déjà apparaître
+  -- les conteneurs et déclenche les restaurations des autres addons.
+  -- Le wrapper sécurisé conserve le script original, notamment en combat.
+  if type(SecureHandlerWrapScript)=="function" then
+    local buttons={}
+    local function add(button)if button then buttons[button]=true end end
+    add(MainMenuBarBackpackButton)
+    for index=0,4 do add(_G["CharacterBag"..index.."Slot"])end
+    add(CharacterReagentBag0Slot)
+    for button in pairs(buttons)do
+      if not wrappedBagButtons[button]then
+        SecureHandlerWrapScript(button,"OnClick",bindingOwner,[[
+          if button == "LeftButton" and control:GetAttribute("replace-bags")
+            and control:GetAttribute("state-combat") ~= "combat"
+            and not control:GetAttribute("cursor-item")
+            and not IsShiftKeyDown() and not IsControlKeyDown() and not IsAltKeyDown() then
+            if not down then control:CallMethod("ToggleDeliriumBags") end
+            return false
+          end
+        ]])
+        wrappedBagButtons[button]=true
+      end
+    end
   end
   ClearOverrideBindings(bindingOwner)
   if not enabled() or ns.BagRenderError then return end
@@ -426,9 +456,10 @@ function ns.UpdateBagBindings()
   end
 end
 local events=CreateFrame("Frame")
-for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","UPDATE_BINDINGS","ADDON_LOADED","BAG_UPDATE_DELAYED","ITEM_LOCK_CHANGED","BAG_UPDATE_COOLDOWN","PLAYER_MONEY","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","MERCHANT_SHOW","MERCHANT_CLOSED","GET_ITEM_INFO_RECEIVED","GUILDBANKFRAME_OPENED","GUILDBANKFRAME_CLOSED","PLAYER_INTERACTION_MANAGER_FRAME_SHOW"}) do events:RegisterEvent(event) end
+for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","UPDATE_BINDINGS","CURSOR_CHANGED","ADDON_LOADED","BAG_UPDATE_DELAYED","ITEM_LOCK_CHANGED","BAG_UPDATE_COOLDOWN","PLAYER_MONEY","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","MERCHANT_SHOW","MERCHANT_CLOSED","GET_ITEM_INFO_RECEIVED","GUILDBANKFRAME_OPENED","GUILDBANKFRAME_CLOSED","PLAYER_INTERACTION_MANAGER_FRAME_SHOW"}) do events:RegisterEvent(event) end
 events:SetScript("OnEvent",function(_,event,interaction)
   if event=="PLAYER_LOGIN" or event=="PLAYER_ENTERING_WORLD" or event=="ADDON_LOADED" or event=="UPDATE_BINDINGS" then ns.InstallBagHooks();ns.UpdateBagBindings()
+  elseif event=="CURSOR_CHANGED" then ns.UpdateBagBindings()
   elseif event=="GUILDBANKFRAME_OPENED" or (event=="PLAYER_INTERACTION_MANAGER_FRAME_SHOW" and Enum and Enum.PlayerInteractionType and interaction==Enum.PlayerInteractionType.GuildBanker) then
     if enabled() and not combat() then
       nativeOwner=GuildBankFrame;guildOpening=true;ns.InstallBagHooks();request("open")
