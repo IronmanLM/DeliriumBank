@@ -1,3 +1,12 @@
+# Delirium Bank 1.9.19
+
+- Organisation visuelle facultative : épinglés, quêtes, butin, mauvaise qualité et places libres ; composants et clés restent à droite.
+- Cadenas pour réserver des emplacements par personnage, y compris les cases vides. Le classement conserve les vrais emplacements et bloque le tri physique Blizzard tant que des cases sont épinglées.
+- Ordre des catégories réglable par nom, qualité ou type ; mode classique conservé par défaut.
+- Prise en compte des boutons de sacs créés par MainMenuBarBagManager ; diagnostic privé des cadres visibles et des actions bloquées, enregistré au rechargement.
+
+Validation : suite complète, réservations, ordre des catégories, priorité des quêtes, accès natif et diagnostic simulés. Le double affichage signalé avec Offhand reste en cours de diagnostic dans le client.
+
 # Delirium Bank 1.9.18
 
 - Clic gauche simple sur les icônes de sacs : interception sécurisée avant le script Blizzard et ouverture directe de Délirium.

@@ -777,3 +777,30 @@ CharacterBag0Slot.scripts.OnClick(CharacterBag0Slot,'LeftButton',false);assert(n
 fire('UPDATE_BINDINGS');assert(wrapCount==6,'pas de wrappers empilés')
 `);
 console.log('Icônes de sacs : interception avant ouverture native, combat, dépôt et clics modifiés conservés.');
+const organized=client('Organisation des sacs');
+organized.run(`
+local function entry(bag,slot,id,quality)return{bag=bag,slot=slot,info=id and{itemID=id,quality=quality,hyperlink='Objet '..id}or nil}end
+local snap={bags={{bag=0,name='Sac',capacity=6,free=2,slots={entry(0,1,1,1),entry(0,2,2,0),entry(0,3,3,0),entry(0,4,4,2),entry(0,5),entry(0,6)}},{bag=5,name='Réactifs',capacity=1,free=0,reagent=true,slots={entry(5,1,5,1)}}}}
+C_Container.GetContainerItemQuestInfo=function(bag,slot)return bag==0 and slot==3 and{isQuestItem=true}or nil end
+C_Item.GetItemInfo=function(id)return ({[1]='Potion',[2]='Déchet',[3]='Quête',[4]='Butin'})[id]end
+DeliriumBankAPI.ToggleBagPin(0,1);DeliriumBankAPI.ToggleBagPin(0,5)
+DeliriumBankAPI.SetBagCategories(true)
+local layout=DeliriumBankAPI.BagLayout(snap,'separate')
+assert(layout.sections[1].name:find('Épinglés') and layout.sections[1].capacity==2 and layout.sections[1].free==1,'cases épinglées conservées même vides')
+assert(layout.sections[2].name=='Quêtes' and layout.cells[3].slot.info.itemID==3,'objet de quête gris classé en quête')
+assert(layout.sections[3].name=='Butin' and layout.sections[4].name=='Mauvaise qualité' and layout.sections[5].name=='Places libres')
+assert(layout.cells[1].slot.bag==0 and layout.cells[1].slot.slot==1 and layout.cells[2].slot.slot==5,'identités et ordre des emplacements réservés')
+assert(layout.sections[6].reagent and layout.cells[7].x==424,'composants toujours à droite')
+DeliriumBankAPI.OpenBagWindow();local nativeSorts=sortCalls or 0
+DeliriumBankSortBags.scripts.OnClick();assert((sortCalls or 0)==nativeSorts,'aucun rangement physique avec des emplacements épinglés')
+DeliriumBankPinSlots.scripts.OnClick();assert(DeliriumLiveBag0Slot1.pinAction:IsShown())
+DeliriumLiveBag0Slot1.pinAction.scripts.OnClick();assert(not DeliriumBankAPI.BagPins()['0:1'],'mode épinglage retire une réservation')
+DeliriumBankPinSlots.scripts.OnClick();assert(not DeliriumLiveBag0Slot1.pinAction:IsShown() and DeliriumLiveBag0Slot1.scripts.OnClick,'usage normal rétabli')
+local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
+DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
+mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
+DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankPrivate.preferences.bagLootOrder=='quality')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='1.9.19','diagnostic enregistré au reload')
+fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
+`);
+console.log('Organisation : réservations par personnage, catégories, quête prioritaire, protection du tri et diagnostic local.');

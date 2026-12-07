@@ -4,6 +4,18 @@ local panel, widgets, pending, bypass, nativeOwner, guildOpening, manualNative
 local hooked, hookedFrames = {}, {}
 local bindingOwner, bindingButton
 local wrappedBagButtons={}
+local function bagBarButtons()
+  local buttons={}
+  local function add(button)if button then buttons[button]=true end end
+  add(MainMenuBarBackpackButton)
+  for index=0,4 do add(_G["CharacterBag"..index.."Slot"])end
+  add(CharacterReagentBag0Slot)
+  -- Les versions récentes peuvent fournir des boutons créés dynamiquement.
+  if MainMenuBarBagManager and type(MainMenuBarBagManager.EnumerateBagButtons)=="function" then
+    pcall(function()for _,button in MainMenuBarBagManager:EnumerateBagButtons()do add(button)end end)
+  end
+  return buttons
+end
 local replacementWatch=CreateFrame("Frame")
 local function combat() return type(InCombatLockdown)=="function" and InCombatLockdown() end
 local function enabled()
@@ -43,12 +55,83 @@ function ns.BagSnapshot()
   end
   return snapshot
 end
+function ns.BagPins()
+  local private=ns.Private();private.bagPins=private.bagPins or {}
+  local key=ns.PlayerKey or "pending"
+  private.bagPins[key]=private.bagPins[key] or {}
+  return private.bagPins[key]
+end
+function ns.HasBagPins()return next(ns.BagPins())~=nil end
+function ns.SetBagCategories(value)
+  if combat()then return end
+  local private=ns.Private();private.preferences=private.preferences or {};private.preferences.bagCategories=value==true
+  ns.RenderBags()
+end
+function ns.SetBagPinMode(value)
+  if combat()then return end
+  ns.BagPinMode=value==true;ns.RenderBags()
+end
+function ns.ToggleBagPin(bag,slot)
+  if combat()then return end
+  local pins=ns.BagPins();local key=bag..":"..slot
+  pins[key]=not pins[key] or nil;ns.RenderBags()
+end
+local lootOrders={"name","quality","type"}
+ns.BagLootOrderNames={name="Nom",quality="Qualité",type="Type"}
+function ns.CycleBagLootOrder()
+  if combat()then return end
+  local p=ns.Private();p.preferences=p.preferences or {}
+  local current=p.preferences.bagLootOrder or "name"
+  for index,order in ipairs(lootOrders)do if order==current then p.preferences.bagLootOrder=lootOrders[index%#lootOrders+1];break end end
+  ns.RenderBags()
+end
+local function categorizedSections(normal)
+  local groups={}
+  for _,name in ipairs({"Épinglés · emplacements réservés","Quêtes","Butin","Mauvaise qualité","Places libres"})do
+    groups[#groups+1]={name=name,capacity=0,free=0,slots={}}
+  end
+  local pins=ns.BagPins()
+  local metadata={}
+  for _,bag in ipairs(normal)do for _,slot in ipairs(bag.slots)do
+    local info=slot.info;local id=info and info.itemID
+    local name,quality,classID,subclass
+    if id then
+      if C_Item and C_Item.GetItemInfo then local n,_,q=C_Item.GetItemInfo(id);name,quality=n,q end
+      if C_Item and C_Item.GetItemInfoInstant then local _,_,_,_,_,c,s=C_Item.GetItemInfoInstant(id);classID,subclass=c,s end
+    end
+    quality=info and info.quality or quality
+    local quest=info and info.isQuestItem
+    if id and C_Container.GetContainerItemQuestInfo then
+      local q=C_Container.GetContainerItemQuestInfo(slot.bag,slot.slot)
+      quest=quest or (q and (q.isQuestItem or (type(q.questID)=="number" and q.questID>0)))
+    end
+    local category=pins[slot.bag..":"..slot.slot] and 1 or not id and 5 or (quest or classID==12) and 2 or quality==0 and 4 or 3
+    local group=groups[category];group.slots[#group.slots+1]=slot;group.capacity=group.capacity+1
+    if not id then group.free=group.free+1 end
+    metadata[slot]={name=(name or (info and info.hyperlink) or tostring(id or "")):lower(),quality=quality or -1,classID=classID or 999,subclass=subclass or 999}
+  end end
+  local order=(ns.Private().preferences or {}).bagLootOrder or "name"
+  local function compare(a,b)
+    local x,y=metadata[a],metadata[b]
+    if order=="quality" and x.quality~=y.quality then return x.quality>y.quality end
+    if order=="type" then
+      if x.classID~=y.classID then return x.classID<y.classID end
+      if x.subclass~=y.subclass then return x.subclass<y.subclass end
+    end
+    if x.name~=y.name then return x.name<y.name end
+    return a.bag==b.bag and a.slot<b.slot or a.bag<b.bag
+  end
+  for index=2,4 do table.sort(groups[index].slots,compare)end
+  local result={};for _,group in ipairs(groups)do if group.capacity>0 then result[#result+1]=group end end
+  return result
+end
 function ns.BagLayout(snapshot, mode)
   local sections, normal, reagent, keys = {}, {}, {}, {}
   for _, bag in ipairs(snapshot.bags) do
     if bag.keyring then keys[#keys+1]=bag elseif bag.reagent then reagent[#reagent+1]=bag else normal[#normal+1]=bag end
   end
-  if mode~="separate" and #normal>0 then
+  if (ns.Private().preferences or {}).bagCategories then sections=categorizedSections(normal)
+  elseif mode~="separate" and #normal>0 then
     local combined={name="Sacs regroupés",capacity=0,free=0,slots={}}
     for _,bag in ipairs(normal) do
       combined.capacity=combined.capacity+bag.capacity; combined.free=combined.free+bag.free
@@ -151,6 +234,29 @@ local function updateRecipeAction(item,info)
   action:SetAttribute("item2",item:GetBagID().." "..item:GetID())
   action:Show()
 end
+local function updatePinAction(item,bag,slot)
+  if not item.pinMark then
+    item.pinMark=item:CreateTexture(nil,"OVERLAY")
+    item.pinMark:SetTexture("Interface\\Buttons\\LockButton-Locked-Up")
+    item.pinMark:SetSize(14,14);item.pinMark:SetPoint("TOPLEFT",0,0)
+    local overlay=CreateFrame("Button",nil,item)
+    overlay:SetSize(36,36);overlay:SetPoint("CENTER",item,"CENTER",0,0)
+    if overlay.SetFrameLevel and item.GetFrameLevel then overlay:SetFrameLevel(item:GetFrameLevel()+20)end
+    overlay:RegisterForClicks("LeftButtonUp");overlay:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
+    overlay:SetScript("OnClick",function()ns.ToggleBagPin(bag,slot)end)
+    overlay:SetScript("OnEnter",function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+      GameTooltip:AddLine(ns.BagPins()[bag..":"..slot] and "Libérer cet emplacement" or "Épingler cet emplacement",1,0.82,0.35)
+      GameTooltip:AddLine("Cette case reste réservée, même vide. Désactivez le mode épinglage pour utiliser les objets.",1,1,1,true)
+      GameTooltip:Show()
+    end)
+    overlay:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide()end end)
+    item.pinAction=overlay
+  end
+  item.pinMark:SetShown(ns.BagPins()[bag..":"..slot]==true)
+  item.pinAction:SetShown(ns.BagPinMode==true)
+end
 local function render()
   if not ContainerFrameItemButtonMixin or type(ContainerFrameItemButtonMixin.Initialize)~="function" then error("Boutons natifs de conteneur indisponibles") end
   local snapshot = ns.BagSnapshot()
@@ -161,7 +267,10 @@ local function render()
   if ns.FitBagWindow then ns.FitBagWindow(layout.height) end
   panel.money:ClearAllPoints();panel.money:SetPoint("TOPLEFT",424,-layout.moneyY)
   panel.money:SetText(ns.CoinText(GetMoney and GetMoney() or 0))
-  panel.sort:SetEnabled(C_Container and type(C_Container.SortBags)=="function" and not combat())
+  local organized=(ns.Private().preferences or {}).bagCategories or ns.HasBagPins()
+  panel.sort:SetEnabled(not combat() and (organized or (C_Container and type(C_Container.SortBags)=="function")))
+  panel.pin:SetEnabled(not combat())
+  panel.pin:SetAlpha(ns.BagPinMode and 1 or 0.6)
   if not panel.reagentShade then
     panel.reagentShade=panel.scroll.content:CreateTexture(nil,"BACKGROUND")
     panel.reagentShade:SetPoint("TOPLEFT",416,0)
@@ -202,6 +311,7 @@ local function render()
       end
       updateButton(item,slot.info)
       updateRecipeAction(item,slot.info)
+      updatePinAction(item,bag.bag,slot.slot)
       local name = slot.info and (slot.info.hyperlink or tostring(slot.info.itemID)) or ""
       local match = query=="" or name:lower():find(query,1,true)~=nil
       item:SetAlpha(match and 1 or 0.22)
@@ -317,22 +427,38 @@ function ns.CreateBagPanel(parent, helpers)
   panel.sort=CreateFrame("Button","DeliriumBankSortBags",panel)
   panel.sort:SetSize(26,26);panel.sort:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
   local sortIcon=panel.sort:CreateTexture(nil,"ARTWORK");sortIcon:SetPoint("TOPLEFT",2,-2);sortIcon:SetSize(22,22);sortIcon:SetAtlas("bags-button-autosort-up")
-  panel.sort:SetScript("OnEnter",function(self)if GameTooltip then GameTooltip:SetOwner(self,"ANCHOR_LEFT");GameTooltip:AddLine("Trier automatiquement les sacs",1,0.82,0.35);GameTooltip:Show()end end)
   panel.sort:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide()end end)
   panel.sort:SetScript("OnClick",function()
+    if combat()then return end
+    if (ns.Private().preferences or {}).bagCategories or ns.HasBagPins() then ns.SetBagCategories(true);ns.RenderBags();return end
     if combat() or not C_Container or type(C_Container.SortBags)~="function" then return end
     local ok,err=pcall(C_Container.SortBags)
     if not ok then ns.Private().bagDiagnostic=tostring(err);widgets.status("Tri des sacs indisponible.",true) end
   end)
+  panel.sort:SetScript("OnEnter",function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self,"ANCHOR_LEFT")
+    local visual=(ns.Private().preferences or {}).bagCategories or ns.HasBagPins()
+    GameTooltip:AddLine(visual and "Classer l’affichage par catégories" or "Ranger les sacs avec Blizzard",1,0.82,0.35)
+    GameTooltip:AddLine(visual and "Les objets restent dans leurs cases réelles. Les emplacements épinglés sont conservés." or "Déplace réellement les objets. Épinglez vos cases habituelles pour passer au classement visuel.",1,1,1,true)
+    GameTooltip:Show()
+  end)
+  panel.pin=CreateFrame("Button","DeliriumBankPinSlots",panel)
+  panel.pin:SetSize(26,26);panel.pin:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
+  local pin=panel.pin:CreateTexture(nil,"ARTWORK");pin:SetTexture("Interface\\Buttons\\LockButton-Locked-Up");pin:SetSize(24,24);pin:SetPoint("CENTER")
+  panel.pin:SetScript("OnClick",function()ns.SetBagPinMode(not ns.BagPinMode)end)
+  panel.pin:SetScript("OnEnter",function(self)if GameTooltip then GameTooltip:SetOwner(self,"ANCHOR_LEFT");GameTooltip:AddLine(ns.BagPinMode and "Terminer l’épinglage" or "Épingler des emplacements",1,0.82,0.35);GameTooltip:AddLine("Activez, cliquez sur les cases à réserver, puis désactivez le cadenas. Le tri Blizzard est bloqué tant que des cases sont épinglées.",1,1,1,true);GameTooltip:Show()end end)
+  panel.pin:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide()end end)
   panel.scroll = helpers.scroll(panel,"DeliriumBankLiveBagsScroll",-58,350)
   panel.money=helpers.label(panel.scroll.content,"",424,0,164,"GameFontHighlightSmall")
 end
 function ns.ResizeBagPanel(width,height)
   if not panel or combat() then return end
-  local searchWidth=width-88-140-24-36
+  local searchWidth=width-88-140-24-70
   panel.search:SetWidth(searchWidth)
   panel.native:ClearAllPoints();panel.native:SetPoint("TOPLEFT",88+searchWidth+12,0);panel.native:SetWidth(140)
   panel.sort:ClearAllPoints();panel.sort:SetPoint("TOPRIGHT",panel,"TOPRIGHT",0,0)
+  panel.pin:ClearAllPoints();panel.pin:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-34,0)
   panel.count:SetWidth(width)
   panel.scroll:SetSize(width-24,math.max(90,height-66));panel.scroll.content:SetWidth(width-30)
 end
@@ -426,14 +552,9 @@ function ns.UpdateBagBindings()
   -- les conteneurs et déclenche les restaurations des autres addons.
   -- Le wrapper sécurisé conserve le script original, notamment en combat.
   if type(SecureHandlerWrapScript)=="function" then
-    local buttons={}
-    local function add(button)if button then buttons[button]=true end end
-    add(MainMenuBarBackpackButton)
-    for index=0,4 do add(_G["CharacterBag"..index.."Slot"])end
-    add(CharacterReagentBag0Slot)
-    for button in pairs(buttons)do
+    for button in pairs(bagBarButtons())do
       if not wrappedBagButtons[button]then
-        SecureHandlerWrapScript(button,"OnClick",bindingOwner,[[
+        local ok,err=pcall(SecureHandlerWrapScript,button,"OnClick",bindingOwner,[[
           if button == "LeftButton" and control:GetAttribute("replace-bags")
             and control:GetAttribute("state-combat") ~= "combat"
             and not control:GetAttribute("cursor-item")
@@ -442,7 +563,7 @@ function ns.UpdateBagBindings()
             return false
           end
         ]])
-        wrappedBagButtons[button]=true
+        if ok then wrappedBagButtons[button]=true else ns.Private().bagWrapError=tostring(err)end
       end
     end
   end
@@ -454,6 +575,25 @@ function ns.UpdateBagBindings()
       SetOverrideBindingClick(bindingOwner,true,key,"DeliriumBankToggleBags","LeftButton")
     end
   end
+end
+function ns.CaptureBagDebug()
+  local d={version="1.9.19",at=GetServerTime(),combat=combat(),replacement=enabled(),manualNative=manualNative==true,renderError=ns.BagRenderError,buttons={},native={}}
+  if bindingOwner and bindingOwner.GetAttribute then
+    d.bindingEnabled=bindingOwner:GetAttribute("replace-bags")
+    d.bindingCombat=bindingOwner:GetAttribute("state-combat")
+  end
+  for button in pairs(bagBarButtons())do
+    d.buttons[#d.buttons+1]={name=button.GetName and button:GetName() or "anonyme",wrapped=wrappedBagButtons[button]==true,shown=button:IsShown()}
+  end
+  for _,frame in ipairs(nativeBagFrames())do d.native[#d.native+1]={name=frame.GetName and frame:GetName() or "anonyme",shown=frame:IsShown()}end
+  d.windowShown=ns.WindowShown and ns.WindowShown() or false
+  ns.Private().bagDebug=d
+  return d
+end
+SLASH_DELIRIUMBAGDEBUG1="/deliriumdebugsacs"
+SlashCmdList.DELIRIUMBAGDEBUG=function()
+  local d=ns.CaptureBagDebug()
+  print("Délirium "..d.version.." : diagnostic local prêt ; /reload pour l’enregistrer.")
 end
 local events=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","UPDATE_BINDINGS","CURSOR_CHANGED","ADDON_LOADED","BAG_UPDATE_DELAYED","ITEM_LOCK_CHANGED","BAG_UPDATE_COOLDOWN","PLAYER_MONEY","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","MERCHANT_SHOW","MERCHANT_CLOSED","GET_ITEM_INFO_RECEIVED","GUILDBANKFRAME_OPENED","GUILDBANKFRAME_CLOSED","PLAYER_INTERACTION_MANAGER_FRAME_SHOW"}) do events:RegisterEvent(event) end
@@ -479,3 +619,9 @@ events:SetScript("OnEvent",function(_,event,interaction)
   end
 end)
 ns.InstallBagHooks()
+local debugEvents=CreateFrame("Frame")
+for _,event in ipairs({"PLAYER_LOGOUT","ADDON_ACTION_BLOCKED","ADDON_ACTION_FORBIDDEN"})do debugEvents:RegisterEvent(event)end
+debugEvents:SetScript("OnEvent",function(_,event,addon,action)
+  if event=="PLAYER_LOGOUT"then pcall(ns.CaptureBagDebug)
+  elseif addon=="DeliriumBank"then ns.Private().bagSecurityError={event=event,action=tostring(action),at=GetServerTime()}end
+end)

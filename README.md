@@ -32,7 +32,7 @@ Aucune préférence, aucun relevé de banque ou courrier personnel n’est inclu
 ```powershell
 npm ci --ignore-scripts
 npm test
-./tools/build-wowup-release.ps1 -Tag v1.9.18
+./tools/build-wowup-release.ps1 -Tag v1.9.19
 ```
 
 Le script lit la version et l’interface dans `addon/DeliriumBank/DeliriumBank.toc`, vérifie tous les fichiers chargés et crée :
@@ -53,4 +53,10 @@ Guide officiel : [installation depuis une URL dans WowUp](https://wowup.io/guide
 
 ## Dépeçage
 
-Dans Configuration, activez les icônes de dépeçage. Le seuil minimum et l’affichage des taux sont indépendants des tissus. Les données intégrées ForeverDB proviennent de sa table de dépeçage, avec une couverture partielle de 410 créatures et 28 matériaux. Les taux sont indicatifs et ne vérifient pas votre compétence. Après mise à jour en 1.9.18, relancez complètement le jeu.
+Dans Configuration, activez les icônes de dépeçage. Le seuil minimum et l’affichage des taux sont indépendants des tissus. Les données intégrées ForeverDB proviennent de sa table de dépeçage, avec une couverture partielle de 410 créatures et 28 matériaux. Les taux sont indicatifs et ne vérifient pas votre compétence. Après mise à jour en 1.9.19, relancez complètement le jeu.
+
+## Organiser les sacs
+
+Configuration > Organisation des sacs : choisir Catégories. Le cadenas de l’onglet Sacs active le mode épinglage : cliquer sur les cases à réserver puis désactiver le cadenas pour utiliser les objets. Les réservations sont propres au personnage et concernent les cases, même vides. Le classement est visuel ; les objets restent dans leurs emplacements réels. Le tri physique Blizzard est bloqué tant que des réservations existent. Les quêtes, le butin, les objets gris et les places libres ont leurs propres groupes. L’ordre peut être choisi par nom, qualité ou type.
+
+Diagnostic local du remplacement : reproduire le problème puis /reload ; les informations techniques sont enregistrées dans DeliriumBankPrivate et ne sont pas publiées à la guilde ou au bot.
