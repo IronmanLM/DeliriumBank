@@ -122,6 +122,9 @@ end
 UIParent=CreateFrame('Frame');UIParent:SetSize(3440,1440)
 Minimap=CreateFrame('Frame',nil,UIParent);Minimap:SetSize(160,160)
 function base:GetParent()return self.parent end
+function base:GetName()return self.name end
+function base:GetScript(event)return self.scripts[event]end
+function base:SetPassThroughButtons(...)self.passThrough={...}end
 function base:GetCenter()return 200,200 end
 function base:GetEffectiveScale()return 1 end
 function GetCursorPosition()return cursorX or 288,cursorY or 200 end
@@ -650,3 +653,24 @@ skinRow.input:SetText('30');skinRow.toggle.scripts.OnClick(skinRow.toggle)
 assert(DeliriumBankAPI.SkinningMinimum()==30 and DeliriumBankAPI.ClothMinimum()==0,'champ de dépeçage indépendant du seuil tissu')
 `);
 console.log('Dépeçage : base dédiée, seuil inclusif, options indépendantes et infobulle native conservée.');
+const recipes=client('Recettes sécurisées');
+recipes.run(`
+local original=C_Container.GetContainerItemInfo
+C_Container.GetContainerItemInfo=function(bag,slot)
+ if bag==0 and slot==2 then return{itemID=2406,stackCount=1,hyperlink='Patron'}end
+ return original(bag,slot)
+end
+C_Item.GetItemInfoInstant=function(id)return id,nil,nil,nil,nil,id==2406 and 9 or 7 end
+DeliriumBankAPI.OpenBagWindow()
+local slot=DeliriumLiveBag0Slot2;local action=slot.recipeAction
+assert(action and action.shown and action.attributes.type2=='item' and action.attributes.item2=='0 2','recette ciblée par la case via action sécurisée')
+assert(action.passThrough[1]=='LeftButton' and slot.scripts.OnClick and slot.scripts.OnDragStart,'clic gauche et déplacement natifs conservés')
+assert(not action.scripts.OnClick and action.attributes['shift-type2']=='','aucune utilisation Lua ni apprentissage avec modificateur')
+MerchantFrame=CreateFrame('Frame',nil,UIParent);fire('MERCHANT_SHOW')
+assert(not action.shown,'chez le marchand le clic natif reste disponible pour vendre')
+MerchantFrame:Hide();fire('MERCHANT_CLOSED');assert(action.shown,'apprentissage rétabli après le marchand')
+mockCombat=true;C_Container.GetContainerItemInfo=original;fire('BAG_UPDATE_DELAYED')
+assert(action.shown,'aucune modification de bouton sécurisé en combat')
+mockCombat=false;fire('PLAYER_REGEN_ENABLED');assert(not action.shown,'recette retirée : action masquée après combat')
+`);
+console.log('Recettes : action sécurisée par emplacement, clic gauche natif et vente conservés.');

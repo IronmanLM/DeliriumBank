@@ -110,6 +110,45 @@ local function updateButton(item, info)
     if quest then item:UpdateQuestItem(quest.isQuestItem,quest.questID,quest.isActive) end
   end
 end
+local function updateRecipeAction(item,info)
+  -- Le script OnClick natif, sur une case créée par un addon, ne constitue
+  -- pas une voie sécurisée pour apprendre une recette sur Forever.
+  -- Seul le clic droit simple passe par SecureActionButtonTemplate.
+  local recipe=false
+  if info and info.itemID then
+    local get=C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+    if get then
+      local _,_,_,_,_,classID=get(info.itemID)
+      recipe=classID==((Enum and Enum.ItemClass and Enum.ItemClass.Recipe) or 9)
+    end
+  end
+  -- Chez un marchand, le clic droit doit vendre, et non apprendre la recette.
+  if MerchantFrame and MerchantFrame:IsShown() then recipe=false end
+  if not recipe then if item.recipeAction then item.recipeAction:Hide()end;return end
+  local action=item.recipeAction
+  if not action then
+    action=CreateFrame("Button",item:GetName().."RecipeAction",item,"SecureActionButtonTemplate")
+    action:SetSize(36,36);action:SetPoint("CENTER",item,"CENTER",0,0)
+    action:RegisterForClicks("RightButtonUp")
+    action:SetPassThroughButtons("LeftButton","MiddleButton")
+    action:SetAttribute("type2","item")
+    action:SetAttribute("useOnKeyDown",false)
+    action:SetAttribute("shift-type2","")
+    action:SetAttribute("ctrl-type2","")
+    action:SetAttribute("alt-type2","")
+    action:SetScript("OnEnter",function()
+      local enter=item:GetScript("OnEnter");if enter then enter(item)end
+    end)
+    action:SetScript("OnLeave",function()
+      local leave=item:GetScript("OnLeave");if leave then leave(item)elseif GameTooltip then GameTooltip:Hide()end
+    end)
+    item.recipeAction=action
+  end
+  -- Cibler la case, pas le nom ou l'ID : deux recettes identiques peuvent
+  -- occuper des cases différentes. Ne jamais modifier ces attributs en combat.
+  action:SetAttribute("item2",item:GetBagID().." "..item:GetID())
+  action:Show()
+end
 local function render()
   if not ContainerFrameItemButtonMixin or type(ContainerFrameItemButtonMixin.Initialize)~="function" then error("Boutons natifs de conteneur indisponibles") end
   local snapshot = ns.BagSnapshot()
@@ -160,6 +199,7 @@ local function render()
         group.buttons[slot.slot] = item
       end
       updateButton(item,slot.info)
+      updateRecipeAction(item,slot.info)
       local name = slot.info and (slot.info.hyperlink or tostring(slot.info.itemID)) or ""
       local match = query=="" or name:lower():find(query,1,true)~=nil
       item:SetAlpha(match and 1 or 0.22)
@@ -323,7 +363,7 @@ function ns.UpdateBagBindings()
   end
 end
 local events=CreateFrame("Frame")
-for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","UPDATE_BINDINGS","ADDON_LOADED","BAG_UPDATE_DELAYED","ITEM_LOCK_CHANGED","BAG_UPDATE_COOLDOWN","PLAYER_MONEY","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED"}) do events:RegisterEvent(event) end
+for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","UPDATE_BINDINGS","ADDON_LOADED","BAG_UPDATE_DELAYED","ITEM_LOCK_CHANGED","BAG_UPDATE_COOLDOWN","PLAYER_MONEY","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","MERCHANT_SHOW","MERCHANT_CLOSED","GET_ITEM_INFO_RECEIVED"}) do events:RegisterEvent(event) end
 events:SetScript("OnEvent",function(_,event)
   if event=="PLAYER_LOGIN" or event=="PLAYER_ENTERING_WORLD" or event=="ADDON_LOADED" or event=="UPDATE_BINDINGS" then ns.InstallBagHooks();ns.UpdateBagBindings()
   elseif event=="PLAYER_REGEN_DISABLED" then

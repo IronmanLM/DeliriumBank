@@ -1,3 +1,11 @@
+# Delirium Bank 1.9.15
+
+- Le clic droit simple pour apprendre une recette utilise SecureActionButtonTemplate ciblé sur sa case, sans appel Lua à UseContainerItem.
+- Clic gauche et déplacement natifs conservés ; la vente chez le marchand reste native.
+- Protection des changements de fenêtre et d’onglet en combat lorsque des actions sécurisées sont présentes.
+
+Validation : suite complète et vérification simulée des attributs sécurisés, du ciblage, de la vente et du retrait de recette. Apprentissage effectif à vérifier dans le client WoW.
+
 # Delirium Bank 1.9.14
 
 - Icônes de dépeçage sur les créatures connues : cuirs, peaux et écailles.

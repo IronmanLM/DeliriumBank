@@ -327,6 +327,7 @@ local function create()
   ui.composerHint=label(ui.composer,"Seul « Publier dans la guilde » partage le bordereau. Aucun envoi vers Discord.",0,-428,880,"GameFontHighlightSmall")
   ui.status = label(ui,"",24,-618,905,"GameFontHighlightSmall")
   ui.selectTab = function(index)
+    if InCombatLockdown and InCombatLockdown() and ui.IsProtected and ui:IsProtected() then return end
     local previous=ui.tab
     ui.tab = index
     if index==1 then
@@ -432,12 +433,14 @@ function ns.RefreshOrders()
   if ui and ui:IsShown() then renderOrders(); if ns.CommError then status(ns.CommStatus,true) end end
 end
 function ns.ToggleUI(tab)
+  if InCombatLockdown and InCombatLockdown() and (not ui or (ui.IsProtected and ui:IsProtected())) then return end
   if not ui then create() end
   if ui:IsShown() and ui.tab == tab then ui:Hide(); return end
   ui:Show(); ui.selectTab(tab or 1)
 end
 function ns.IsBagWindowShown() return ui and ui:IsShown() and ui.tab==1 end
 function ns.OpenBagWindow()
+  if InCombatLockdown and InCombatLockdown() and (not ui or (ui.IsProtected and ui:IsProtected())) then return false end
   if not ui then create() end
   ui:Show(); ui.selectTab(1)
   return not ns.BagRenderError
