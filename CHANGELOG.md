@@ -1,3 +1,12 @@
+# Delirium Bank 1.9.17
+
+- Le remplacement vérifie la visibilité réelle des sacs Blizzard et masque les cadres encore visibles après CloseAllBags.
+- Pendant que Délirium est affiché hors combat, une vérification légère couvre les restaurations tardives sans changer l’onglet choisi.
+- Les bascules des boutons de sacs qui affichent les conteneurs natifs deviennent des ouvertures Délirium.
+- Accès explicite aux sacs Blizzard conservé ; conteneurs de banque et cadres en combat exclus du masquage.
+
+Validation : suite complète, fermeture native inefficace, restauration tardive, navigation, accès natif explicite, banque et combat simulés. Vérification réelle en mode Offhand à effectuer après /reload.
+
 # Delirium Bank 1.9.16
 
 - Ouverture du coffre de guilde : conservation des sacs Délirium au lieu d’une bascule vers Blizzard.

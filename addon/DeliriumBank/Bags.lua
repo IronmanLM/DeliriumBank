@@ -1,8 +1,9 @@
 local _, ns = ...
 ns = ns or DeliriumBankAPI
-local panel, widgets, pending, bypass, nativeOwner, guildOpening
+local panel, widgets, pending, bypass, nativeOwner, guildOpening, manualNative
 local hooked, hookedFrames = {}, {}
 local bindingOwner, bindingButton
+local replacementWatch=CreateFrame("Frame")
 local function combat() return type(InCombatLockdown)=="function" and InCombatLockdown() end
 local function enabled()
   local preferences = ns.Private().preferences or {}
@@ -234,6 +235,8 @@ function ns.RenderBags()
   end
 end
 function ns.OpenNativeBags()
+  manualNative=true
+  replacementWatch:SetScript("OnUpdate",nil)
   bypass = true
   if ns.CloseBagWindow then ns.CloseBagWindow() end
   local ok = true
@@ -242,12 +245,55 @@ function ns.OpenNativeBags()
   bypass = false
   return ok
 end
+local function nativeBagFrames()
+  local frames={}
+  if ContainerFrameCombinedBags then frames[#frames+1]=ContainerFrameCombinedBags end
+  for index=1,(NUM_CONTAINER_FRAMES or 13)do
+    local frame=_G["ContainerFrame"..index]
+    local id=frame and frame.GetID and frame:GetID()
+    -- Ne jamais masquer les conteneurs de la banque personnelle.
+    if frame and type(id)=="number" and id>=0 and id<=5 then frames[#frames+1]=frame end
+  end
+  return frames
+end
 function ns.CloseNativeBags()
-  if combat() or not enabled() or type(CloseAllBags)~="function" then return false end
+  if combat() or not enabled() or manualNative then return false end
+  local frames=nativeBagFrames()
+  local visible=false
+  for _,frame in ipairs(frames)do if frame:IsShown()then visible=true;break end end
+  -- Éviter de toucher aux conteneurs natifs lorsqu'ils sont déjà fermés.
+  if #frames>0 and not visible then return true end
   -- OpenAllBags peut réserver les sacs au panneau appelant (coffre de guilde).
   -- Refermer avec le même propriétaire, sans fermer le panneau lui-même.
-  bypass=true; local ok=pcall(CloseAllBags,nativeOwner); bypass=false
+  bypass=true
+  local close=CloseAllBags or (C_Container and C_Container.CloseAllBags)
+  local ok=type(close)=="function" and pcall(close,nativeOwner)
+  -- Certaines restaurations Offhand montrent le cadre directement, sans
+  -- mettre à jour l'état logique utilisé par CloseAllBags. Vérifier le visuel.
+  for _,frame in ipairs(frames)do
+    if frame:IsShown()then
+      local hidden=pcall(frame.Hide,frame)
+      ok=hidden and not frame:IsShown()
+      if not ok then break end
+    end
+  end
+  bypass=false
   return ok
+end
+function ns.ClaimBagReplacement()
+  manualNative=nil
+  if not enabled()then return end
+  local elapsed=0
+  replacementWatch:SetScript("OnUpdate",function(_,dt)
+    if not ns.WindowShown or not ns.WindowShown() or not enabled() or manualNative then
+      replacementWatch:SetScript("OnUpdate",nil);return
+    end
+    elapsed=elapsed+dt;if elapsed<0.2 then return end;elapsed=0
+    if combat() or ns.BagRenderError then return end
+    for _,frame in ipairs(nativeBagFrames())do
+      if frame:IsShown()then ns.CloseNativeBags();break end
+    end
+  end)
 end
 function ns.SetBagMode(mode)
   local p=ns.Private();p.preferences=p.preferences or {};p.preferences.bagMode=mode=="separate" and "separate" or "combined"
@@ -290,7 +336,7 @@ function ns.ResizeBagPanel(width,height)
   panel.scroll:SetSize(width-24,math.max(90,height-66));panel.scroll.content:SetWidth(width-30)
 end
 local function request(action, bag)
-  if bypass or not enabled() or combat() or (type(bag)=="number" and (bag<0 or bag>5)) then return end
+  if bypass or manualNative or not enabled() or combat() or (type(bag)=="number" and (bag<0 or bag>5)) then return end
   -- Les hooks s'exécutent au retour : l'appel englobant arrive en dernier.
   -- OpenAllBags peut appeler ToggleBackpack/ToggleBag en interne ; son
   -- intention d'ouverture doit remplacer ces bascules intermédiaires.
@@ -300,13 +346,20 @@ local function request(action, bag)
   C_Timer.After(0,function()
     local wanted=guildOpening and "open" or pending
     pending=nil;guildOpening=nil;ns._bagHookPending=nil
-    if bypass or not enabled() or combat() or not ns.OpenBagWindow then return end
+    if bypass or manualNative or not enabled() or combat() or not ns.OpenBagWindow then return end
+    if wanted=="toggle" then
+      -- Une bascule native qui vient d'afficher ses cadres est une ouverture,
+      -- même si Délirium était déjà visible (boutons de sacs, Offhand).
+      for _,frame in ipairs(nativeBagFrames())do
+        if frame:IsShown()then wanted="open";break end
+      end
+    end
     if wanted=="close" then ns.CloseBagWindow(); return end
     if wanted=="toggle" and ns.IsBagWindowShown() then
       ns.CloseNativeBags()
       ns.CloseBagWindow(); return
     end
-    if wanted=="open" and ns.IsBagWindowShown() then ns.CloseNativeBags()
+    if wanted=="open" and ns.WindowShown() then ns.CloseNativeBags()
     else ns.OpenBagWindow() end
   end)
 end

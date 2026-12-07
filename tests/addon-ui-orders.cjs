@@ -703,3 +703,35 @@ DeliriumBankAPI.SetBagReplacement(false);fire('GUILDBANKFRAME_OPENED');C_Contain
 assert(nativeOpen and not DeliriumBankAPI.IsBagWindowShown(),'remplacement désactivé respecté')
 `);
 console.log('Coffre de guilde : API conteneurs, propriétaire des sacs, bascules et fermeture immédiate vérifiés.');
+const exclusive=client('Exclusivité des sacs');
+exclusive.run(`
+ContainerFrameCombinedBags=CreateFrame('Frame',nil,UIParent);ContainerFrameCombinedBags:Hide()
+ContainerFrame8=CreateFrame('Frame',nil,UIParent);ContainerFrame8:SetID(8)
+local closeCalls=0
+function CloseAllBags()closeCalls=closeCalls+1;nativeOpen=false;nativeHooks('CloseAllBags')end
+-- Retour réussi, mais le cadre montré directement par un autre addon subsiste.
+DeliriumBankAPI.OpenBagWindow()
+assert(closeCalls==0,'aucun appel natif inutile quand les sacs sont déjà masqués')
+ContainerFrameCombinedBags:Show();nativeOpen=true;nativeHooks('ToggleAllBags');flush()
+assert(DeliriumBankAPI.IsBagWindowShown() and not ContainerFrameCombinedBags:IsShown(),'bouton de sac : ouverture native convertie sans fermer Délirium')
+assert(ContainerFrame8:IsShown(),'la banque personnelle reste affichée')
+DeliriumBankWindow.selectTab(4)
+ContainerFrameCombinedBags:Show();nativeHooks('OpenAllBags');flush()
+assert(DeliriumBankWindow.tab==4 and not ContainerFrameCombinedBags:IsShown(),'une restauration native ne quitte pas Configuration')
+local function tick(dt)
+ for _,frame in ipairs(frames)do if frame.scripts.OnUpdate then frame.scripts.OnUpdate(frame,dt)end end
+end
+-- Restauration tardive sans appel de fonction ni OnShow observable.
+ContainerFrameCombinedBags.shown=true;tick(0.21)
+assert(not ContainerFrameCombinedBags:IsShown(),'cadre tardif masqué par la vérification visuelle')
+mockCombat=true;ContainerFrameCombinedBags.shown=true;tick(0.21)
+assert(ContainerFrameCombinedBags:IsShown(),'aucune modification native en combat')
+mockCombat=false;tick(0.21);assert(not ContainerFrameCombinedBags:IsShown())
+DeliriumBankWindow.selectTab(1);DeliriumBankAPI.OpenNativeBags();ContainerFrameCombinedBags.shown=true
+nativeHooks('OpenAllBags');flush();tick(0.21)
+assert(ContainerFrameCombinedBags:IsShown() and not DeliriumBankAPI.WindowShown(),'accès Blizzard explicite conservé même après une ouverture différée')
+press('B');flush();assert(DeliriumBankAPI.IsBagWindowShown() and not ContainerFrameCombinedBags:IsShown(),'B reprend le contrôle après accès Blizzard explicite')
+DeliriumBankAPI.SetBagReplacement(false);ContainerFrameCombinedBags.shown=true;tick(0.21)
+assert(ContainerFrameCombinedBags:IsShown(),'désactivation respectée par la surveillance')
+`);
+console.log('Exclusivité : boutons de sacs, fermetures inefficaces, restauration tardive, onglet conservé et accès natif explicite.');

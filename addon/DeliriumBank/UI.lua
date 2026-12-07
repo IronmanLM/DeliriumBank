@@ -328,6 +328,7 @@ local function create()
   ui.status = label(ui,"",24,-618,905,"GameFontHighlightSmall")
   ui.selectTab = function(index)
     if InCombatLockdown and InCombatLockdown() and ui.IsProtected and ui:IsProtected() then return end
+    if ns.ClaimBagReplacement then ns.ClaimBagReplacement()end
     local previous=ui.tab
     ui.tab = index
     if index==1 then
@@ -344,6 +345,7 @@ local function create()
     elseif index==4 then ns.RenderConfig()
     elseif index==5 then ns.RefreshMailbox();ns.RenderMail()
     else showOrderMode(ui.mode or "board"); local ok, err = ns.RequestOrders(); status(ok and ns.CommStatus or err,not ok) end
+    if index~=1 and not ns.BagRenderError then ns.CloseNativeBags()end
   end
   ui.applyLayout=function()
     if InCombatLockdown and InCombatLockdown() then ui.layoutDeferred=true;return end
