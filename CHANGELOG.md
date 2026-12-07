@@ -1,3 +1,10 @@
+# Delirium Bank 1.9.20
+
+- Numéro de version affiché au bas de la colonne du menu, sous les icônes.
+- Version chargée partagée par le diagnostic et la fenêtre ; hauteur minimale adaptée pour éviter le chevauchement avec Fermer.
+
+Validation : suite complète des tests réussie.
+
 # Delirium Bank 1.9.19
 
 - Organisation visuelle facultative : épinglés, quêtes, butin, mauvaise qualité et places libres ; composants et clés restent à droite.

@@ -577,7 +577,7 @@ function ns.UpdateBagBindings()
   end
 end
 function ns.CaptureBagDebug()
-  local d={version="1.9.19",at=GetServerTime(),combat=combat(),replacement=enabled(),manualNative=manualNative==true,renderError=ns.BagRenderError,buttons={},native={}}
+  local d={version=ns.Version,at=GetServerTime(),combat=combat(),replacement=enabled(),manualNative=manualNative==true,renderError=ns.BagRenderError,buttons={},native={}}
   if bindingOwner and bindingOwner.GetAttribute then
     d.bindingEnabled=bindingOwner:GetAttribute("replace-bags")
     d.bindingCombat=bindingOwner:GetAttribute("state-combat")

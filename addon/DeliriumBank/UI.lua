@@ -236,6 +236,10 @@ local function create()
   ui:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",tile=true,tileSize=16,edgeSize=16,insets={left=5,right=5,top=5,bottom=5}})
   ui:SetBackdropColor(0.035,0.045,0.065,0.98); ui:SetBackdropBorderColor(0.55,0.42,0.18)
   ui.rail=surface(ui,8,8,62,480,0.045,0.055,0.08)
+  ui.version=ui:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+  ui.version:SetPoint("BOTTOMLEFT",ui,"BOTTOMLEFT",8,12)
+  ui.version:SetWidth(62);ui.version:SetJustifyH("CENTER")
+  ui.version:SetText(ns.Version or "?");ui.version:SetTextColor(0.65,0.62,0.5)
   ui:EnableMouse(true); ui:SetMovable(true); ui:RegisterForDrag("LeftButton")
   ui:SetScript("OnDragStart",function(self) if not InCombatLockdown or not InCombatLockdown() then self:StartMoving() end end); ui:SetScript("OnDragStop",function(self) self:StopMovingOrSizing();self.savePosition() end)
   table.insert(UISpecialFrames,"DeliriumBankWindow")
@@ -332,7 +336,7 @@ local function create()
     local previous=ui.tab
     ui.tab = index
     if index==1 then
-      ui.bagContentHeight=nil;ui:SetResizeBounds(720,328,maxW,maxH)
+      ui.bagContentHeight=nil;ui:SetResizeBounds(720,350,maxW,maxH)
     elseif previous==1 then
       ui:SetResizeBounds(720,540,maxW,maxH)
       ui:SetHeight(math.max(540,math.min(maxH,tonumber((ns.Private().preferences or {}).windowHeight) or 640)))
@@ -426,8 +430,8 @@ function ns.FitBagWindow(contentHeight)
   if not ui or ui.tab~=1 or ui.bagContentHeight==contentHeight then return end
   if InCombatLockdown and InCombatLockdown() then return end
   ui.bagContentHeight=contentHeight
-  local maxHeight=math.max(328,math.min(1200,UIParent:GetHeight()-24))
-  ui:SetHeight(math.max(328,math.min(maxHeight,contentHeight+96)))
+  local maxHeight=math.max(350,math.min(1200,UIParent:GetHeight()-24))
+  ui:SetHeight(math.max(350,math.min(maxHeight,contentHeight+96)))
   ui.applyLayout()
 end
 function ns.RefreshUI() if ui and ui:IsShown() then if ui.tab == 1 then ns.RenderBags() elseif ui.tab==4 then ns.RenderConfig() elseif ui.tab==5 then ns.RenderMail() else renderSummary() end end end

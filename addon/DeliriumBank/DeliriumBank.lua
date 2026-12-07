@@ -3,6 +3,7 @@
 local _, ns = ...
 ns = ns or DeliriumBankAPI or {}
 DeliriumBankAPI = ns
+ns.Version = "1.9.20"
 local TARGET = "Grandgourou Skippy"
 local GUILD = "Délirium"
 local active, contributor, bankOpen, guildOpen = false, false, false, false
@@ -17,7 +18,7 @@ end
 local function timestamp() return GetServerTime() end
 local function diagnostics(event)
   if type(DeliriumBankDB) ~= "table" then return end
-  DeliriumBankDB.addonVersion = "1.9.19"
+  DeliriumBankDB.addonVersion = ns.Version
   local d = DeliriumBankDB.diagnostics or { events = {} }
   d.at = timestamp()
   d.events = d.events or {}

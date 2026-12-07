@@ -171,7 +171,7 @@ assert(DeliriumBankAPI.IsBagWindowShown(),'Sacs est le nouvel onglet principal')
 local snapshot=DeliriumBankAPI.BagSnapshot();assert(snapshot.capacity==15 and snapshot.free==14,'les cases vides réelles restent dans les sacs')
 assert(DeliriumLiveBag0Slot1.nativeCount==7 and DeliriumLiveBag0Slot2.nativeCount==0,'quantités et cases vides')
 assert(DeliriumLiveBag0Slot10.point[2]==364 and DeliriumLiveBag0Slot11.point[2]==4,'les sacs ont dix colonnes')
-assert(DeliriumBankWindow.height==328,'hauteur ajustée aux sacs courts')
+assert(DeliriumBankWindow.height==350,'hauteur ajustée aux sacs courts')
 assert(not DeliriumLiveBag0Slot1.NewItemTexture.shown and not DeliriumLiveBag0Slot2.BattlepayItemTexture.shown,'anciens objets et cases vides sans surbrillance')
 newItems['0:1']=true;DeliriumBankAPI.RenderBags()
 assert(DeliriumLiveBag0Slot1.NewItemTexture.shown and DeliriumLiveBag0Slot1.newitemglowAnim.playing,'nouvel objet en surbrillance')
@@ -800,7 +800,7 @@ local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
 DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankPrivate.preferences.bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='1.9.19','diagnostic enregistré au reload')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='1.9.20','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
 `);
 console.log('Organisation : réservations par personnage, catégories, quête prioritaire, protection du tri et diagnostic local.');
