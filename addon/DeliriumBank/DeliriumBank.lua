@@ -3,7 +3,7 @@
 local _, ns = ...
 ns = ns or DeliriumBankAPI or {}
 DeliriumBankAPI = ns
-ns.Version = "1.9.20"
+ns.Version = "1.9.21"
 local TARGET = "Grandgourou Skippy"
 local GUILD = "Délirium"
 local active, contributor, bankOpen, guildOpen = false, false, false, false

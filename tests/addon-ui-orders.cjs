@@ -666,7 +666,7 @@ C_Container.GetContainerItemInfo=function(bag,slot)
 end
 C_Item.GetItemInfoInstant=function(id)return id,nil,nil,nil,nil,id==2406 and 9 or 7 end
 DeliriumBankAPI.OpenBagWindow()
-local slot=DeliriumLiveBag0Slot2;local action=slot.recipeAction
+local slot=DeliriumLiveBag0Slot2;local action=slot.useAction
 assert(action and action.shown and action.attributes.type2=='item' and action.attributes.item2=='0 2','recette ciblée par la case via action sécurisée')
 assert(action.passThrough[1]=='LeftButton' and slot.scripts.OnClick and slot.scripts.OnDragStart,'clic gauche et déplacement natifs conservés')
 assert(not action.scripts.OnClick and action.attributes['shift-type2']=='','aucune utilisation Lua ni apprentissage avec modificateur')
@@ -800,7 +800,38 @@ local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
 DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankPrivate.preferences.bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='1.9.20','diagnostic enregistré au reload')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='1.9.21','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
 `);
 console.log('Organisation : réservations par personnage, catégories, quête prioritaire, protection du tri et diagnostic local.');
+const protectedUse=client('Commissions et caisses');
+protectedUse.run(`
+local originals={}
+C_Container.GetContainerItemInfo=function(bag,slot)
+ if bag~=0 or slot>7 then return end
+ return{itemID=9000+slot,quality=1,stackCount=1,hasLoot=slot==3,hyperlink='Objet '..slot}
+end
+C_Item.GetItemInfoInstant=function(id)
+ local class=({12,15,7,0,9,4,7})[id-9000]
+ return id,nil,nil,nil,nil,class
+end
+C_Container.UseContainerItem=function()error('Utilisation Lua interdite')end
+DeliriumBankAPI.OpenBagWindow()
+for slot=1,5 do
+ local button=_G['DeliriumLiveBag0Slot'..slot];local action=button.useAction
+ assert(action and action:IsShown() and action.attributes.type2=='item' and action.attributes.item2=='0 '..slot,'quête, caisse, conteneur, consommable et recette utilisent une action sécurisée ciblée')
+ assert(not action.scripts.OnClick and button.scripts.OnClick and button.scripts.OnDragStart,'action sécurisée séparée du clic et déplacement natifs')
+end
+assert(not DeliriumLiveBag0Slot6.useAction and not DeliriumLiveBag0Slot7.useAction,'équipement et composant ordinaires conservent leurs clics')
+for _,context in ipairs({{'MerchantFrame','MERCHANT_SHOW','MERCHANT_CLOSED'},{'BankFrame','BANKFRAME_OPENED','BANKFRAME_CLOSED'},{'GuildBankFrame','GUILDBANKFRAME_OPENED','GUILDBANKFRAME_CLOSED'},{'MailFrame','MAIL_SHOW','MAIL_CLOSED'},{'TradeFrame','TRADE_SHOW','TRADE_CLOSED'},{'AuctionHouseFrame','AUCTION_HOUSE_SHOW','AUCTION_HOUSE_CLOSED'}})do
+ local panel=CreateFrame('Frame',context[1],UIParent);fire(context[2]);flush()
+ assert(not DeliriumLiveBag0Slot1.useAction:IsShown(),'transfert natif conservé : '..context[1])
+ panel:Hide();fire(context[3]);flush();DeliriumBankAPI.OpenBagWindow()
+ assert(DeliriumLiveBag0Slot1.useAction:IsShown(),'usage sécurisé rétabli après fermeture du panneau')
+end
+local action=DeliriumLiveBag0Slot2.useAction
+mockCombat=true;C_Container.GetContainerItemInfo=function()return nil end;fire('BAG_UPDATE_DELAYED');flush()
+assert(action.shown,'attributs et affichage sécurisés figés en combat')
+mockCombat=false;fire('PLAYER_REGEN_ENABLED');assert(not action.shown,'case vidée désactivée après combat')
+`);
+console.log('Objets utilisables : commissions/caisses, conteneurs, consommables et recettes sécurisés ; transferts natifs conservés.');

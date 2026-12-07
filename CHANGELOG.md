@@ -1,3 +1,11 @@
+# Delirium Bank 1.9.21
+
+- Le clic droit sécurisé couvre désormais les objets de quête, divers, consommables et conteneurs ouvrables, en plus des recettes. Cela vise notamment les commissions et caisses détournées.
+- Les contextes de vente, banque, coffre de guilde, courrier, échange et hôtel des ventes conservent leurs clics natifs ; actualisation après les changements de panneau.
+- Aucun appel Lua direct à UseContainerItem pour ces actions ; ciblage par sac et case via SecureActionButtonTemplate.
+
+Validation : suite complète et scénarios simulés des catégories concernées, des transferts et du combat. Utilisation effective des commissions et caisses à confirmer dans WoW après mise à jour.
+
 # Delirium Bank 1.9.20
 
 - Numéro de version affiché au bas de la colonne du menu, sous les icônes.

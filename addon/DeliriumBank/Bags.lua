@@ -195,24 +195,38 @@ local function updateButton(item, info)
     if quest then item:UpdateQuestItem(quest.isQuestItem,quest.questID,quest.isActive) end
   end
 end
-local function updateRecipeAction(item,info)
+local function transferContext()
+  for _,name in ipairs({"MerchantFrame","BankFrame","GuildBankFrame","MailFrame","SendMailFrame","TradeFrame","AuctionFrame","AuctionHouseFrame","ItemSocketingFrame"})do
+    local frame=_G[name]
+    if frame and frame.IsShown and frame:IsShown()then return true end
+  end
+  return false
+end
+local function updateUseAction(item,info)
   -- Le script OnClick natif, sur une case créée par un addon, ne constitue
-  -- pas une voie sécurisée pour apprendre une recette sur Forever.
+  -- pas une voie sécurisée pour utiliser tous les objets sur Forever.
   -- Seul le clic droit simple passe par SecureActionButtonTemplate.
-  local recipe=false
+  local usable=false
   if info and info.itemID then
     local get=C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
     if get then
       local _,_,_,_,_,classID=get(info.itemID)
-      recipe=classID==((Enum and Enum.ItemClass and Enum.ItemClass.Recipe) or 9)
+      -- Consommables, recettes, objets de quête et divers (caisses, commissions,
+      -- pierre de foyer...). Ne pas détourner les clics d'équipement ordinaire.
+      usable=classID==0 or classID==9 or classID==12 or classID==15
     end
+    usable=usable or info.hasLoot==true
+    local spell=C_Item and C_Item.GetItemSpell or GetItemSpell
+    local equippable=C_Item and C_Item.IsEquippableItem or IsEquippableItem
+    if not usable and spell and equippable and equippable(info.itemID)==false then usable=spell(info.itemID)~=nil end
   end
-  -- Chez un marchand, le clic droit doit vendre, et non apprendre la recette.
-  if MerchantFrame and MerchantFrame:IsShown() then recipe=false end
-  if not recipe then if item.recipeAction then item.recipeAction:Hide()end;return end
-  local action=item.recipeAction
+  -- Les contextes de transfert doivent garder leur script natif : vendre,
+  -- déposer, joindre au courrier ou échanger au lieu d'utiliser l'objet.
+  if transferContext()then usable=false end
+  if not usable then if item.useAction then item.useAction:Hide()end;return end
+  local action=item.useAction
   if not action then
-    action=CreateFrame("Button",item:GetName().."RecipeAction",item,"SecureActionButtonTemplate")
+    action=CreateFrame("Button",item:GetName().."UseAction",item,"SecureActionButtonTemplate")
     action:SetSize(36,36);action:SetPoint("CENTER",item,"CENTER",0,0)
     action:RegisterForClicks("RightButtonUp")
     action:SetPassThroughButtons("LeftButton","MiddleButton")
@@ -227,7 +241,7 @@ local function updateRecipeAction(item,info)
     action:SetScript("OnLeave",function()
       local leave=item:GetScript("OnLeave");if leave then leave(item)elseif GameTooltip then GameTooltip:Hide()end
     end)
-    item.recipeAction=action
+    item.useAction=action
   end
   -- Cibler la case, pas le nom ou l'ID : deux recettes identiques peuvent
   -- occuper des cases différentes. Ne jamais modifier ces attributs en combat.
@@ -310,7 +324,7 @@ local function render()
         group.buttons[slot.slot] = item
       end
       updateButton(item,slot.info)
-      updateRecipeAction(item,slot.info)
+      updateUseAction(item,slot.info)
       updatePinAction(item,bag.bag,slot.slot)
       local name = slot.info and (slot.info.hyperlink or tostring(slot.info.itemID)) or ""
       local match = query=="" or name:lower():find(query,1,true)~=nil
@@ -619,6 +633,13 @@ events:SetScript("OnEvent",function(_,event,interaction)
   end
 end)
 ns.InstallBagHooks()
+-- Les scripts de transfert peuvent changer sans modification du contenu des
+-- sacs. Actualiser après que le panneau natif a terminé son affichage.
+local contextEvents=CreateFrame("Frame")
+for _,event in ipairs({"BANKFRAME_OPENED","BANKFRAME_CLOSED","GUILDBANKFRAME_OPENED","GUILDBANKFRAME_CLOSED","MAIL_SHOW","MAIL_CLOSED","TRADE_SHOW","TRADE_CLOSED","MERCHANT_SHOW","MERCHANT_CLOSED","AUCTION_HOUSE_SHOW","AUCTION_HOUSE_CLOSED","SOCKET_INFO_UPDATE","SOCKET_INFO_CLOSE","PLAYER_INTERACTION_MANAGER_FRAME_SHOW","PLAYER_INTERACTION_MANAGER_FRAME_HIDE"})do contextEvents:RegisterEvent(event)end
+contextEvents:SetScript("OnEvent",function()
+  C_Timer.After(0,function()if ns.IsBagWindowShown and ns.IsBagWindowShown()then ns.RenderBags()end end)
+end)
 local debugEvents=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_LOGOUT","ADDON_ACTION_BLOCKED","ADDON_ACTION_FORBIDDEN"})do debugEvents:RegisterEvent(event)end
 debugEvents:SetScript("OnEvent",function(_,event,addon,action)
