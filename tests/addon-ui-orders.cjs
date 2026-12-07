@@ -78,7 +78,11 @@ function SetItemButtonQuality()end
 function SetItemButtonDesaturated()end
 ContainerFrameItemButtonMixin={Initialize=base.Initialize}
 function InCombatLockdown()return mockCombat end
-function hooksecurefunc(name,fn)hooks[name]=hooks[name]or{};table.insert(hooks[name],fn)end
+function hooksecurefunc(name,fn,callback)
+ if type(name)=='table'then
+  local original=name[fn];name[fn]=function(...)local result=original(...);callback(...);return result end
+ else hooks[name]=hooks[name]or{};table.insert(hooks[name],fn)end
+end
 function nativeHooks(name,arg)for _,fn in ipairs(hooks[name]or{})do fn(arg)end end
 function ToggleAllBags()nativeToggles=nativeToggles+1;nativeOpen=not nativeOpen;nativeHooks('ToggleAllBags')end
 function ToggleBackpack()nativeOpen=not nativeOpen;nativeHooks('ToggleBackpack')end
@@ -674,3 +678,28 @@ assert(action.shown,'aucune modification de bouton sécurisé en combat')
 mockCombat=false;fire('PLAYER_REGEN_ENABLED');assert(not action.shown,'recette retirée : action masquée après combat')
 `);
 console.log('Recettes : action sécurisée par emplacement, clic gauche natif et vente conservés.');
+const guildBags=client('Sacs au coffre de guilde');
+guildBags.run(`
+GuildBankFrame=CreateFrame('Frame',nil,UIParent)
+local owner
+function CloseAllBags(caller)
+ if owner and caller~=owner then return end
+ owner=nil;nativeOpen=false;nativeHooks('CloseAllBags',caller)
+end
+C_Container.OpenAllBags=function(caller)owner=caller;nativeOpen=true end
+C_Container.ToggleBackpack=function()nativeOpen=not nativeOpen end
+fire('ADDON_LOADED','Blizzard_GuildBankUI')
+DeliriumBankAPI.OpenBagWindow()
+C_Container.OpenAllBags(GuildBankFrame);flush()
+assert(DeliriumBankAPI.IsBagWindowShown() and not nativeOpen,'sacs réservés au coffre refermés avec le bon appelant')
+-- Le coffre appelle parfois une bascule, malgré Délirium déjà ouvert.
+fire('GUILDBANKFRAME_OPENED');C_Container.ToggleBackpack();flush()
+assert(DeliriumBankAPI.IsBagWindowShown() and not nativeOpen and GuildBankFrame:IsShown(),'ouverture du coffre garde Délirium et le coffre')
+DeliriumBankAPI.CloseBagWindow();fire('PLAYER_INTERACTION_MANAGER_FRAME_SHOW',10);flush()
+assert(DeliriumBankAPI.IsBagWindowShown(),'interaction moderne prise en charge')
+fire('GUILDBANKFRAME_OPENED');fire('GUILDBANKFRAME_CLOSED');flush()
+assert(not DeliriumBankAPI.IsBagWindowShown(),'fermeture immédiate annule la demande en attente')
+DeliriumBankAPI.SetBagReplacement(false);fire('GUILDBANKFRAME_OPENED');C_Container.OpenAllBags(GuildBankFrame);flush()
+assert(nativeOpen and not DeliriumBankAPI.IsBagWindowShown(),'remplacement désactivé respecté')
+`);
+console.log('Coffre de guilde : API conteneurs, propriétaire des sacs, bascules et fermeture immédiate vérifiés.');

@@ -1,6 +1,6 @@
 local _, ns = ...
 ns = ns or DeliriumBankAPI
-local panel, widgets, pending, bypass
+local panel, widgets, pending, bypass, nativeOwner, guildOpening
 local hooked, hookedFrames = {}, {}
 local bindingOwner, bindingButton
 local function combat() return type(InCombatLockdown)=="function" and InCombatLockdown() end
@@ -244,7 +244,9 @@ function ns.OpenNativeBags()
 end
 function ns.CloseNativeBags()
   if combat() or not enabled() or type(CloseAllBags)~="function" then return false end
-  bypass=true; local ok=pcall(CloseAllBags); bypass=false
+  -- OpenAllBags peut réserver les sacs au panneau appelant (coffre de guilde).
+  -- Refermer avec le même propriétaire, sans fermer le panneau lui-même.
+  bypass=true; local ok=pcall(CloseAllBags,nativeOwner); bypass=false
   return ok
 end
 function ns.SetBagMode(mode)
@@ -288,7 +290,7 @@ function ns.ResizeBagPanel(width,height)
   panel.scroll:SetSize(width-24,math.max(90,height-66));panel.scroll.content:SetWidth(width-30)
 end
 local function request(action, bag)
-  if bypass or not enabled() or combat() or (bag and (bag<0 or bag>5)) then return end
+  if bypass or not enabled() or combat() or (type(bag)=="number" and (bag<0 or bag>5)) then return end
   -- Les hooks s'exécutent au retour : l'appel englobant arrive en dernier.
   -- OpenAllBags peut appeler ToggleBackpack/ToggleBag en interne ; son
   -- intention d'ouverture doit remplacer ces bascules intermédiaires.
@@ -296,7 +298,8 @@ local function request(action, bag)
   if ns._bagHookPending then return end
   ns._bagHookPending = true
   C_Timer.After(0,function()
-    local wanted=pending; pending=nil; ns._bagHookPending=nil
+    local wanted=guildOpening and "open" or pending
+    pending=nil;guildOpening=nil;ns._bagHookPending=nil
     if bypass or not enabled() or combat() or not ns.OpenBagWindow then return end
     if wanted=="close" then ns.CloseBagWindow(); return end
     if wanted=="toggle" and ns.IsBagWindowShown() then
@@ -310,12 +313,19 @@ end
 function ns.InstallBagHooks()
   if type(hooksecurefunc)~="function" then return end
   local actions={ToggleBackpack="toggle",ToggleAllBags="toggle",ToggleBag="toggle",OpenAllBags="open",OpenBackpack="open",OpenBag="open",CloseAllBags="close",CloseBackpack="close",CloseBag="close"}
-  for name,action in pairs(actions) do
-    if not hooked[name] and type(_G[name])=="function" then
+  for _,source in ipairs({_G,C_Container or {}})do
+   for name,action in pairs(actions) do
+    local key=(source==_G and "global:" or "container:")..name
+    if not hooked[key] and type(source[name])=="function" then
       local fn, operation = name, action
-      hooksecurefunc(fn,function(bag) request(operation,(fn=="ToggleBag" or fn=="OpenBag" or fn=="CloseBag") and bag or nil) end)
-      hooked[name]=true
+      local callback=function(bag)
+        if not bypass and fn=="OpenAllBags" then nativeOwner=type(bag)=="table" and bag or nil end
+        request(operation,(fn=="ToggleBag" or fn=="OpenBag" or fn=="CloseBag") and bag or nil)
+      end
+      if source==_G then hooksecurefunc(fn,callback)else hooksecurefunc(source,fn,callback)end
+      hooked[key]=true
     end
+   end
   end
   -- Certains panneaux/addons montrent directement les conteneurs, sans passer
   -- par OpenAllBags. Observer leurs apparitions couvre également ce chemin.
@@ -363,9 +373,17 @@ function ns.UpdateBagBindings()
   end
 end
 local events=CreateFrame("Frame")
-for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","UPDATE_BINDINGS","ADDON_LOADED","BAG_UPDATE_DELAYED","ITEM_LOCK_CHANGED","BAG_UPDATE_COOLDOWN","PLAYER_MONEY","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","MERCHANT_SHOW","MERCHANT_CLOSED","GET_ITEM_INFO_RECEIVED"}) do events:RegisterEvent(event) end
-events:SetScript("OnEvent",function(_,event)
+for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","UPDATE_BINDINGS","ADDON_LOADED","BAG_UPDATE_DELAYED","ITEM_LOCK_CHANGED","BAG_UPDATE_COOLDOWN","PLAYER_MONEY","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","MERCHANT_SHOW","MERCHANT_CLOSED","GET_ITEM_INFO_RECEIVED","GUILDBANKFRAME_OPENED","GUILDBANKFRAME_CLOSED","PLAYER_INTERACTION_MANAGER_FRAME_SHOW"}) do events:RegisterEvent(event) end
+events:SetScript("OnEvent",function(_,event,interaction)
   if event=="PLAYER_LOGIN" or event=="PLAYER_ENTERING_WORLD" or event=="ADDON_LOADED" or event=="UPDATE_BINDINGS" then ns.InstallBagHooks();ns.UpdateBagBindings()
+  elseif event=="GUILDBANKFRAME_OPENED" or (event=="PLAYER_INTERACTION_MANAGER_FRAME_SHOW" and Enum and Enum.PlayerInteractionType and interaction==Enum.PlayerInteractionType.GuildBanker) then
+    if enabled() and not combat() then
+      nativeOwner=GuildBankFrame;guildOpening=true;ns.InstallBagHooks();request("open")
+    end
+  elseif event=="GUILDBANKFRAME_CLOSED" then
+    guildOpening=nil
+    if ns._bagHookPending then pending="close"end
+    nativeOwner=nil
   elseif event=="PLAYER_REGEN_DISABLED" then
     if (ns.Private().preferences or {}).keepOpenInCombat then return end
     if ns.IsBagWindowShown and ns.IsBagWindowShown() and not ns.CloseBagWindow() then

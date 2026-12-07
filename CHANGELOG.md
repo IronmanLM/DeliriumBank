@@ -1,3 +1,11 @@
+# Delirium Bank 1.9.16
+
+- Ouverture du coffre de guilde : conservation des sacs Délirium au lieu d’une bascule vers Blizzard.
+- Prise en charge des appels C_Container et fermeture des sacs avec le propriétaire qui les a ouverts.
+- Les événements de coffre regroupent les bascules automatiques en une ouverture ; une fermeture immédiate annule la demande.
+
+Validation : suite complète, API conteneurs, réservation par panneau, bascules, interactions modernes et désactivation simulées. Vérification réelle au coffre à effectuer après /reload.
+
 # Delirium Bank 1.9.15
 
 - Le clic droit simple pour apprendre une recette utilise SecureActionButtonTemplate ciblé sur sa case, sans appel Lua à UseContainerItem.
