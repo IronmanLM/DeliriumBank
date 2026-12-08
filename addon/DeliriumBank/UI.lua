@@ -249,9 +249,8 @@ local function create()
   local configButton=navIcon(ui,"Configuration",134063,224,function()ui.selectTab(4)end)
   local mailButton=navIcon(ui,"Courrier",133469,172,function()ui.selectTab(5)end)
   ui.closeButton=navIcon(ui,"Fermer", "Interface\\Buttons\\UI-Panel-MinimizeButton-Up",276,function()
-    if InCombatLockdown and InCombatLockdown() and ui.IsProtected and ui:IsProtected() then return end
     if GameTooltip then GameTooltip:Hide()end
-    ui:Hide()
+    ns.CloseUI()
   end)
   mailButton.badge=label(mailButton,"",30,-1,14,"GameFontNormalSmall")
   mailButton.mailGlow=mailButton:CreateTexture(nil,"OVERLAY")
@@ -441,20 +440,26 @@ end
 function ns.ToggleUI(tab)
   if InCombatLockdown and InCombatLockdown() and (not ui or (ui.IsProtected and ui:IsProtected())) then return end
   if not ui then create() end
-  if ui:IsShown() and ui.tab == tab then ui:Hide(); return end
+  if ui:IsShown() and ui.tab == tab then ns.CloseUI(); return end
   ui:Show(); ui.selectTab(tab or 1)
 end
 function ns.IsBagWindowShown() return ui and ui:IsShown() and ui.tab==1 end
+function ns.CloseUI(userAction)
+  if not ui then return true end
+  if InCombatLockdown and InCombatLockdown() and ui.IsProtected and ui:IsProtected() then return false end
+  if userAction~=false and ns.NoteBagWindowClosed then ns.NoteBagWindowClosed()end
+  ui:Hide();return true
+end
 function ns.OpenBagWindow()
   if InCombatLockdown and InCombatLockdown() and (not ui or (ui.IsProtected and ui:IsProtected())) then return false end
   if not ui then create() end
   ui:Show(); ui.selectTab(1)
   return not ns.BagRenderError
 end
-function ns.CloseBagWindow()
+function ns.CloseBagWindow(userAction)
   if ns.IsBagWindowShown() then
     if InCombatLockdown and InCombatLockdown() and ui.IsProtected and ui:IsProtected() then return false end
-    ui:Hide()
+    return ns.CloseUI(userAction)
   end
   return true
 end

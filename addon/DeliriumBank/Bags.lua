@@ -1,9 +1,25 @@
 local _, ns = ...
 ns = ns or DeliriumBankAPI
 local panel, widgets, pending, bypass, nativeOwner, guildOpening, manualNative
+local userClosed=false
+local function resetBagRequests(closed)
+  userClosed=closed;pending=nil;guildOpening=nil;ns._bagHookPending=nil
+end
+function ns.NoteBagWindowClosed()
+  if not (InCombatLockdown and InCombatLockdown())then resetBagRequests(true)end
+end
 local hooked, hookedFrames = {}, {}
 local bindingOwner, bindingButton
 local wrappedBagButtons={}
+local installedBagHandlers={}
+local mouseIntent
+local function traceBagClick(event,fields)
+  local p=ns.Private();local key=event=="native-request" and "bagNativeRequests" or "bagClickTrace"
+  p[key]=p[key] or {}
+  fields=fields or {};fields.event=event;fields.at=GetServerTime()
+  p[key][#p[key]+1]=fields
+  while #p[key]>40 do table.remove(p[key],1)end
+end
 local function bagBarButtons()
   local buttons={}
   local function add(button)if button then buttons[button]=true end end
@@ -21,6 +37,31 @@ local function combat() return type(InCombatLockdown)=="function" and InCombatLo
 local function enabled()
   local preferences = ns.Private().preferences or {}
   return preferences.replaceBags ~= false
+end
+function ns.UsesBagReplacement()
+  return enabled() and not manualNative and not ns.BagRenderError and not combat()
+end
+local offhandBridges={}
+function ns.InstallOffhandBagCompatibility()
+  if type(Offhand)~="table" then return end
+  -- Offhand rétablit sinon le coffre natif à chaque OnUpdate, car sa liste
+  -- d'addons de sacs ne contient pas Délirium. Déclarer le propriétaire actif
+  -- sans modifier ses positions enregistrées ni les fichiers d'Offhand.
+  local owners={Offhand}
+  if type(Offhand.HUDCompatibility)=="table"then owners[#owners+1]=Offhand.HUDCompatibility end
+  for _,owner in ipairs(owners)do
+    local original=owner.HasCustomBagAddon
+    local installed=offhandBridges[owner]
+    if type(original)=="function" and (not installed or original~=installed.wrapper)then
+      local wrapper=function(...)
+        if ns.UsesBagReplacement()then return true end
+        return original(...)
+      end
+      owner.HasCustomBagAddon=wrapper
+      offhandBridges[owner]={wrapper=wrapper}
+      ns.OffhandBagCompatibility=true
+    end
+  end
 end
 function ns.BagSnapshot()
   local snapshot = { bags = {}, capacity = 0, free = 0 }
@@ -406,6 +447,7 @@ function ns.CloseNativeBags()
   return ok
 end
 function ns.ClaimBagReplacement()
+  resetBagRequests(false)
   manualNative=nil
   if not enabled()then return end
   local elapsed=0
@@ -477,17 +519,23 @@ function ns.ResizeBagPanel(width,height)
   panel.scroll:SetSize(width-24,math.max(90,height-66));panel.scroll.content:SetWidth(width-30)
 end
 local function request(action, bag)
-  if bypass or manualNative or not enabled() or combat() or (type(bag)=="number" and (bag<0 or bag>5)) then return end
+  traceBagClick("native-request",{action=action,bag=type(bag)=="number" and bag or nil,bypass=bypass==true,manualNative=manualNative==true})
+  if mouseIntent or bypass or manualNative or not enabled() or combat() or (type(bag)=="number" and (bag<0 or bag>5)) then return end
   -- Les hooks s'exécutent au retour : l'appel englobant arrive en dernier.
   -- OpenAllBags peut appeler ToggleBackpack/ToggleBag en interne ; son
   -- intention d'ouverture doit remplacer ces bascules intermédiaires.
   pending=action
   if ns._bagHookPending then return end
-  ns._bagHookPending = true
+  local token={};ns._bagHookPending=token
   C_Timer.After(0,function()
+    if ns._bagHookPending~=token then return end
     local wanted=guildOpening and "open" or pending
     pending=nil;guildOpening=nil;ns._bagHookPending=nil
     if bypass or manualNative or not enabled() or combat() or not ns.OpenBagWindow then return end
+    -- Un clic/B de fermeture annule les anciennes demandes. Les restaurations
+    -- tardives ne doivent jamais transformer ce clic en nouvelle ouverture.
+    if userClosed and wanted=="open" then ns.CloseNativeBags();return end
+    if wanted=="toggle"then userClosed=false end
     if wanted=="toggle" then
       -- Une bascule native qui vient d'afficher ses cadres est une ouverture,
       -- même si Délirium était déjà visible (boutons de sacs, Offhand).
@@ -495,7 +543,7 @@ local function request(action, bag)
         if frame:IsShown()then wanted="open";break end
       end
     end
-    if wanted=="close" then ns.CloseBagWindow(); return end
+    if wanted=="close" then ns.CloseBagWindow(false); return end
     if wanted=="toggle" and ns.IsBagWindowShown() then
       ns.CloseNativeBags()
       ns.CloseBagWindow(); return
@@ -539,6 +587,7 @@ end
 -- pour ensuite être refermé. Les raccourcis enregistrés restent intacts.
 function ns.UpdateBagBindings()
   if combat() then return end
+  ns.InstallOffhandBagCompatibility()
   if type(GetBindingKey)~="function" or type(SetOverrideBindingClick)~="function" or type(ClearOverrideBindings)~="function" or type(RegisterStateDriver)~="function" then return end
   if not bindingOwner then
     bindingOwner=CreateFrame("Frame","DeliriumBankBagBindings",UIParent,"SecureHandlerStateTemplate")
@@ -556,29 +605,40 @@ function ns.UpdateBagBindings()
         bypass=true;ToggleAllBags();bypass=false
       end
     end)
-    bindingOwner.ToggleDeliriumBags=function()
-      if not combat()then bindingButton:GetScript("OnClick")(bindingButton,"LeftButton")end
-    end
   end
   bindingOwner:SetAttribute("replace-bags",enabled() and not ns.BagRenderError)
-  bindingOwner:SetAttribute("cursor-item",CursorHasItem and CursorHasItem() or false)
-  -- Intercepter AVANT le script Blizzard : un post-hook laisse déjà apparaître
-  -- les conteneurs et déclenche les restaurations des autres addons.
-  -- Le wrapper sécurisé conserve le script original, notamment en combat.
-  if type(SecureHandlerWrapScript)=="function" then
-    for button in pairs(bagBarButtons())do
-      if not wrappedBagButtons[button]then
-        local ok,err=pcall(SecureHandlerWrapScript,button,"OnClick",bindingOwner,[[
-          if button == "LeftButton" and control:GetAttribute("replace-bags")
-            and control:GetAttribute("state-combat") ~= "combat"
-            and not control:GetAttribute("cursor-item")
-            and not IsShiftKeyDown() and not IsControlKeyDown() and not IsAltKeyDown() then
-            if not down then control:CallMethod("ToggleDeliriumBags") end
-            return false
-          end
-        ]])
-        if ok then wrappedBagButtons[button]=true else ns.Private().bagWrapError=tostring(err)end
-      end
+  -- Les boutons natifs ne sont pas explicitement protégés : un wrapper
+  -- SecureHandler peut y être installé sans jamais exécuter son pré-script.
+  -- Observer le vrai geste sans remplacer les scripts ni ajouter d'overlay.
+  for button in pairs(bagBarButtons())do
+    if not wrappedBagButtons[button] and button.HookScript then
+      button:HookScript("OnMouseDown",function(self,mouse)
+        mouseIntent=nil
+        if mouse~="LeftButton" or not enabled() or combat() or ns.BagRenderError
+          or (CursorHasItem and CursorHasItem())
+          or (IsShiftKeyDown and IsShiftKeyDown())
+          or (IsControlKeyDown and IsControlKeyDown())
+          or (IsAltKeyDown and IsAltKeyDown()) then return end
+        local intent={button=self,open=not ns.IsBagWindowShown()}
+        mouseIntent=intent
+        traceBagClick("mouse-down",{name=self:GetName(),open=intent.open})
+        -- Un glisser-déposer n'émet pas nécessairement OnClick.
+        C_Timer.After(0.5,function()if mouseIntent==intent then mouseIntent=nil end end)
+      end)
+      button:HookScript("OnClick",function(self,mouse,down)
+        if down then return end
+        local intent=mouseIntent;mouseIntent=nil
+        if not intent or intent.button~=self or mouse~="LeftButton" or combat()
+          or not enabled() or ns.BagRenderError then return end
+        resetBagRequests(not intent.open)
+        manualNative=nil
+        ns.CloseNativeBags()
+        if intent.open then ns.OpenBagWindow()else ns.CloseBagWindow()end
+        traceBagClick("icon-toggle",{name=self:GetName(),open=intent.open,windowShown=ns.IsBagWindowShown()})
+        C_Timer.After(0.3,function()ns.Private().bagClickAfter=ns.CaptureBagDebug()end)
+      end)
+      wrappedBagButtons[button]=true
+      installedBagHandlers[button]=button:GetScript("OnClick")
     end
   end
   ClearOverrideBindings(bindingOwner)
@@ -597,10 +657,14 @@ function ns.CaptureBagDebug()
     d.bindingCombat=bindingOwner:GetAttribute("state-combat")
   end
   for button in pairs(bagBarButtons())do
-    d.buttons[#d.buttons+1]={name=button.GetName and button:GetName() or "anonyme",wrapped=wrappedBagButtons[button]==true,shown=button:IsShown()}
+    d.buttons[#d.buttons+1]={name=button.GetName and button:GetName() or "anonyme",wrapped=wrappedBagButtons[button]==true,handlerIntact=button:GetScript("OnClick")==installedBagHandlers[button],shown=button:IsShown()}
   end
   for _,frame in ipairs(nativeBagFrames())do d.native[#d.native+1]={name=frame.GetName and frame:GetName() or "anonyme",shown=frame:IsShown()}end
   d.windowShown=ns.WindowShown and ns.WindowShown() or false
+  d.offhandCompatibility=ns.OffhandBagCompatibility==true
+  if type(Offhand)=="table" and type(Offhand.HasCustomBagAddon)=="function"then
+    local ok,value=pcall(Offhand.HasCustomBagAddon);if ok then d.offhandCustomBags=value end
+  end
   ns.Private().bagDebug=d
   return d
 end
@@ -616,6 +680,7 @@ events:SetScript("OnEvent",function(_,event,interaction)
   elseif event=="CURSOR_CHANGED" then ns.UpdateBagBindings()
   elseif event=="GUILDBANKFRAME_OPENED" or (event=="PLAYER_INTERACTION_MANAGER_FRAME_SHOW" and Enum and Enum.PlayerInteractionType and interaction==Enum.PlayerInteractionType.GuildBanker) then
     if enabled() and not combat() then
+      resetBagRequests(false)
       nativeOwner=GuildBankFrame;guildOpening=true;ns.InstallBagHooks();request("open")
     end
   elseif event=="GUILDBANKFRAME_CLOSED" then
@@ -636,8 +701,11 @@ ns.InstallBagHooks()
 -- Les scripts de transfert peuvent changer sans modification du contenu des
 -- sacs. Actualiser après que le panneau natif a terminé son affichage.
 local contextEvents=CreateFrame("Frame")
-for _,event in ipairs({"BANKFRAME_OPENED","BANKFRAME_CLOSED","GUILDBANKFRAME_OPENED","GUILDBANKFRAME_CLOSED","MAIL_SHOW","MAIL_CLOSED","TRADE_SHOW","TRADE_CLOSED","MERCHANT_SHOW","MERCHANT_CLOSED","AUCTION_HOUSE_SHOW","AUCTION_HOUSE_CLOSED","SOCKET_INFO_UPDATE","SOCKET_INFO_CLOSE","PLAYER_INTERACTION_MANAGER_FRAME_SHOW","PLAYER_INTERACTION_MANAGER_FRAME_HIDE"})do contextEvents:RegisterEvent(event)end
-contextEvents:SetScript("OnEvent",function()
+for _,event in ipairs({"BANKFRAME_OPENED","BANKFRAME_CLOSED","GUILDBANKFRAME_OPENED","GUILDBANKFRAME_CLOSED","MAIL_SHOW","MAIL_CLOSED","TRADE_SHOW","TRADE_CLOSED","MERCHANT_SHOW","MERCHANT_CLOSED","AUCTION_HOUSE_SHOW","AUCTION_HOUSE_CLOSED","SOCKET_INFO_UPDATE","SOCKET_INFO_CLOSE","TRADE_SKILL_SHOW","CRAFT_SHOW","PLAYER_INTERACTION_MANAGER_FRAME_SHOW","PLAYER_INTERACTION_MANAGER_FRAME_HIDE"})do contextEvents:RegisterEvent(event)end
+contextEvents:SetScript("OnEvent",function(_,event)
+  if not combat() and (event=="BANKFRAME_OPENED" or event=="MAIL_SHOW" or event=="TRADE_SHOW" or event=="MERCHANT_SHOW" or event=="AUCTION_HOUSE_SHOW" or event=="TRADE_SKILL_SHOW" or event=="CRAFT_SHOW")then
+    resetBagRequests(false)
+  end
   C_Timer.After(0,function()if ns.IsBagWindowShown and ns.IsBagWindowShown()then ns.RenderBags()end end)
 end)
 local debugEvents=CreateFrame("Frame")

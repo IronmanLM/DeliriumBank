@@ -609,6 +609,7 @@ end
 CloseAllBags();flush();assert(not DeliriumBankAPI.IsBagWindowShown(),'fermeture explicite conservée')
 OpenAllBags();flush();assert(DeliriumBankAPI.IsBagWindowShown() and not nativeOpen,'ouverture automatique depuis une fenêtre fermée')
 ToggleAllBags();flush();assert(not DeliriumBankAPI.IsBagWindowShown(),'bascule explicite conservée')
+fire('MERCHANT_SHOW')
 ContainerFrame1=CreateFrame('Frame',nil,UIParent);ContainerFrame1:SetID(0)
 function ContainerFrame1:HookScript(event,fn)self.scripts[event]=fn end
 DeliriumBankAPI.InstallBagHooks()
@@ -744,39 +745,41 @@ function CursorHasItem()return cursorItem end
 function IsShiftKeyDown()return shiftDown end
 function IsControlKeyDown()return false end
 function IsAltKeyDown()return false end
-local wrapCount=0
-function SecureHandlerWrapScript(button,event,owner,snippet)
- wrapCount=wrapCount+1
- local pre=assert(load('return function(self,control,button,down)'..snippet..' end'))()
- local native=button:GetScript(event)
- button:SetScript(event,function(self,mouse,down)
-  if pre(self,owner,mouse,down)~=false then native(self,mouse,down)end
- end)
+local hookCount=0
+function base:HookScript(event,fn)
+ hookCount=hookCount+1
+ local original=self:GetScript(event)
+ self:SetScript(event,function(...)if original then original(...)end;fn(...)end)
 end
+-- Les boutons réels sont non protégés : aucun pré-script sécurisé possible.
+function SecureHandlerWrapScript()error('Ne pas dépendre du wrapper sécurisé des icônes')end
 local nativeClicks=0
 for _,name in ipairs({'MainMenuBarBackpackButton','CharacterBag0Slot','CharacterBag1Slot','CharacterBag2Slot','CharacterBag3Slot','CharacterReagentBag0Slot'})do
- local b=CreateFrame('Button',name,UIParent);b:SetScript('OnClick',function()nativeClicks=nativeClicks+1 end)
+ local b=CreateFrame('Button',name,UIParent);b:SetScript('OnClick',function()nativeClicks=nativeClicks+1;ToggleBackpack()end)
 end
-fire('ADDON_LOADED','Blizzard_BagsBar');assert(wrapCount==6)
+fire('ADDON_LOADED','Blizzard_BagsBar');assert(hookCount==12)
+function mouseClick(b,mouse)
+ mouse=mouse or 'LeftButton'
+ b.scripts.OnMouseDown(b,mouse)
+ b.scripts.OnClick(b,mouse,false)
+end
 for _,b in ipairs({MainMenuBarBackpackButton,CharacterBag0Slot,CharacterReagentBag0Slot})do
- b.scripts.OnClick(b,'LeftButton',true);assert(not DeliriumBankAPI.WindowShown(),'pas de bascule au mouse down')
- b.scripts.OnClick(b,'LeftButton',false);assert(DeliriumBankAPI.IsBagWindowShown())
- b.scripts.OnClick(b,'LeftButton',false);assert(not DeliriumBankAPI.WindowShown())
+ mouseClick(b);assert(DeliriumBankAPI.IsBagWindowShown() and not nativeOpen)
+ flush();assert(DeliriumBankAPI.IsBagWindowShown())
+ mouseClick(b);assert(not DeliriumBankAPI.WindowShown() and not nativeOpen)
+ flush();assert(not DeliriumBankAPI.WindowShown())
 end
-assert(nativeClicks==0,'aucune ouverture native avant Délirium')
-MainMenuBarBackpackButton.scripts.OnClick(MainMenuBarBackpackButton,'RightButton',false);assert(nativeClicks==1,'options natives au clic droit')
-cursorItem=true;fire('CURSOR_CHANGED');CharacterBag0Slot.scripts.OnClick(CharacterBag0Slot,'LeftButton',false)
-assert(nativeClicks==2,'dépôt sur le sac natif conservé')
-cursorItem=false;fire('CURSOR_CHANGED');shiftDown=true;CharacterBag0Slot.scripts.OnClick(CharacterBag0Slot,'LeftButton',false)
-assert(nativeClicks==3,'clic modifié conservé');shiftDown=false
-DeliriumBankBagBindings:SetAttribute('state-combat','combat');mockCombat=true
-MainMenuBarBackpackButton.scripts.OnClick(MainMenuBarBackpackButton,'LeftButton',false);assert(nativeClicks==4,'script natif en combat sans modification du bouton')
-mockCombat=false;DeliriumBankBagBindings:SetAttribute('state-combat','normal');fire('PLAYER_REGEN_ENABLED')
+assert(nativeClicks==6,'scripts natifs conservés, résultat final exclusif')
+mouseClick(MainMenuBarBackpackButton,'RightButton');assert(nativeClicks==7,'options natives au clic droit');flush()
+cursorItem=true;fire('CURSOR_CHANGED');mouseClick(CharacterBag0Slot);assert(nativeClicks==8,'dépôt natif conservé');flush()
+cursorItem=false;fire('CURSOR_CHANGED');shiftDown=true;mouseClick(CharacterBag0Slot);assert(nativeClicks==9,'clic modifié conservé');flush();shiftDown=false
+mockCombat=true;mouseClick(MainMenuBarBackpackButton);assert(nativeClicks==10,'script natif en combat');flush()
+mockCombat=false;fire('PLAYER_REGEN_ENABLED')
 DeliriumBankAPI.SetBagReplacement(false)
-CharacterBag0Slot.scripts.OnClick(CharacterBag0Slot,'LeftButton',false);assert(nativeClicks==5,'désactivation rend le clic original')
-fire('UPDATE_BINDINGS');assert(wrapCount==6,'pas de wrappers empilés')
+mouseClick(CharacterBag0Slot);assert(nativeClicks==11,'désactivation rend le clic original');flush()
+fire('UPDATE_BINDINGS');assert(hookCount==12,'pas de hooks empilés')
 `);
-console.log('Icônes de sacs : interception avant ouverture native, combat, dépôt et clics modifiés conservés.');
+console.log('Icônes de sacs : vrais événements souris, exclusivité finale, combat, dépôt et clics modifiés.');
 const organized=client('Organisation des sacs');
 organized.run(`
 local function entry(bag,slot,id,quality)return{bag=bag,slot=slot,info=id and{itemID=id,quality=quality,hyperlink='Objet '..id}or nil}end
@@ -800,7 +803,7 @@ local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
 DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankPrivate.preferences.bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='1.9.21','diagnostic enregistré au reload')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='1.9.22','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
 `);
 console.log('Organisation : réservations par personnage, catégories, quête prioritaire, protection du tri et diagnostic local.');
@@ -835,3 +838,52 @@ assert(action.shown,'attributs et affichage sécurisés figés en combat')
 mockCombat=false;fire('PLAYER_REGEN_ENABLED');assert(not action.shown,'case vidée désactivée après combat')
 `);
 console.log('Objets utilisables : commissions/caisses, conteneurs, consommables et recettes sécurisés ; transferts natifs conservés.');
+const offhandClient=client('Compatibilité Offhand');
+offhandClient.run(`
+local nativeRestores=0;local otherAddon=false
+local original=function()return otherAddon end
+Offhand={HasCustomBagAddon=original,HUDCompatibility={HasCustomBagAddon=original}}
+local saved={x=120,y=340};Offhand.db={savedWorkspacePositions={ContainerFrameCombinedBags=saved},nativeBackpackWorkspaceOpen=true}
+fire('ADDON_LOADED','Offhand')
+assert(Offhand.HasCustomBagAddon() and Offhand.HUDCompatibility.HasCustomBagAddon(),'Offhand reconnaît Délirium comme gestionnaire actif')
+local installed=Offhand.HasCustomBagAddon;fire('UPDATE_BINDINGS');assert(Offhand.HasCustomBagAddon==installed,'pas de wrappers empilés')
+local function restoreNative()
+ if not Offhand.HasCustomBagAddon()then nativeRestores=nativeRestores+1;OpenAllBags()end
+end
+press('B');flush();OpenAllBags();flush()
+for i=1,20 do restoreNative();flush()end
+assert(nativeRestores==0 and DeliriumBankAPI.IsBagWindowShown() and not nativeOpen,'aucune boucle de restauration native pendant Délirium')
+assert(Offhand.db.savedWorkspacePositions.ContainerFrameCombinedBags==saved and saved.x==120 and Offhand.db.nativeBackpackWorkspaceOpen,'positions et préférences Offhand inchangées')
+DeliriumBankAPI.OpenNativeBags();flush();assert(not Offhand.HasCustomBagAddon(),'accès Blizzard explicite rend la main à Offhand')
+press('B');flush();assert(Offhand.HasCustomBagAddon(),'B reprend la propriété Délirium')
+mockCombat=true;assert(not Offhand.HasCustomBagAddon(),'gestion native en combat');mockCombat=false
+DeliriumBankAPI.SetBagReplacement(false);assert(not Offhand.HasCustomBagAddon() and not Offhand.HUDCompatibility.HasCustomBagAddon(),'désactivation rend la détection initiale')
+otherAddon=true;assert(Offhand.HasCustomBagAddon(),'les autres addons restent reconnus')
+DeliriumBankAPI.SetBagReplacement(true);DeliriumBankAPI.BagRenderError='indisponible';otherAddon=false
+assert(not Offhand.HasCustomBagAddon(),'repli natif en cas d’erreur d’affichage')
+DeliriumBankAPI.BagRenderError=nil
+assert(DeliriumBankAPI.CaptureBagDebug().offhandCompatibility and DeliriumBankPrivate.bagDebug.offhandCustomBags,'compatibilité visible dans le diagnostic')
+`);
+console.log('Offhand : propriété Délirium reconnue, vingt restaurations empêchées, repli natif et positions conservés.');
+bagIcons.run(`
+DeliriumBankAPI.SetBagReplacement(true)
+local button=MainMenuBarBackpackButton
+local function icon()mouseClick(button)end
+if DeliriumBankAPI.WindowShown()then DeliriumBankAPI.CloseUI()end
+for _,delay in ipairs({0.01,2,10})do
+ icon();assert(DeliriumBankAPI.IsBagWindowShown(),'clic ouvre sans délai')
+ -- Une ancienne demande existe déjà lorsque le joueur décide de fermer.
+ OpenAllBags()
+ icon();assert(not DeliriumBankAPI.WindowShown(),'le second clic ferme immédiatement')
+ C_Timer.After(delay,function()OpenAllBags()end)
+ flush();assert(not DeliriumBankAPI.WindowShown() and not nativeOpen,'une ouverture différée ne révoque pas la fermeture')
+ icon();assert(DeliriumBankAPI.IsBagWindowShown(),'réouverture immédiate au prochain clic')
+ clock=clock+delay;icon();assert(not DeliriumBankAPI.WindowShown(),'fermeture après plusieurs secondes')
+end
+-- Un ancien callback ne doit pas consommer une nouvelle demande valide.
+icon();OpenAllBags();icon();icon();OpenAllBags();flush()
+assert(DeliriumBankAPI.IsBagWindowShown() and not nativeOpen)
+DeliriumBankAPI.CloseUI();fire('MERCHANT_SHOW');OpenAllBags();flush()
+assert(DeliriumBankAPI.IsBagWindowShown(),'une nouvelle interaction permet l’ouverture automatique normale')
+`);
+console.log('Priorité utilisateur sans Offhand : clics rapides ou espacés, annulation des réouvertures tardives et nouvelle interaction.');

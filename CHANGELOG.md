@@ -1,3 +1,13 @@
+# Delirium Bank 1.9.22
+
+- Correction du double affichage des sacs Blizzard et Délirium au clic sur les icônes de sacs.
+- Ouverture et fermeture fiables pour les clics rapprochés ou espacés ; annulation des demandes natives différées après une fermeture volontaire.
+- Gestion des gestes souris sans remplacer les scripts natifs, sans bouton transparent et sans dépendre de wrappers sécurisés inactifs sur les boutons non protégés.
+- Compatibilité avec la détection des gestionnaires de sacs Offhand, en conservant ses positions et préférences.
+- Les clics modifiés, le dépôt sur les sacs et le fonctionnement natif en combat sont conservés.
+
+Validation : suite automatisée complète et essais dans WoW en mode étendu Offhand (sacs normaux, sac à dos, composants, clics espacés, double-clic et touche B). Correctif validé par Mikael avant publication.
+
 # Delirium Bank 1.9.21
 
 - Le clic droit sécurisé couvre désormais les objets de quête, divers, consommables et conteneurs ouvrables, en plus des recettes. Cela vise notamment les commissions et caisses détournées.

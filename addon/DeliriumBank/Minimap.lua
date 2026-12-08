@@ -64,7 +64,7 @@ local function initialize()
     end
     local window=DeliriumBankWindow
     if mouse=="RightButton" then ns.ToggleUI(4)
-    elseif window and window:IsShown() then window:Hide()
+    elseif window and window:IsShown() then ns.CloseUI()
     else ns.ToggleUI(window and window.tab or 1) end
   end)
   button:SetScript("OnDragStart",function(self)

@@ -5,6 +5,9 @@ $projectRoot = Split-Path $PSScriptRoot -Parent
 $addonRoot = Join-Path $projectRoot 'addon/DeliriumBank'
 $tocPath = Join-Path $addonRoot 'DeliriumBank.toc'
 $toc = Get-Content -LiteralPath $tocPath -Raw
+if ($toc -match '(?m)^## Version:\s*(\d+\.\d+\.\d+\.[a-z]+)\s*$') {
+    throw "Version de travail $($Matches[1]) : publication WowUp interdite. Attendre la confirmation de Mikael, puis attribuer une version publique sans suffixe."
+}
 $version = [regex]::Match($toc, '(?m)^## Version:\s*(\d+\.\d+\.\d+)\s*$').Groups[1].Value
 $interface = [regex]::Match($toc, '(?m)^## Interface:\s*(\d+)\s*$').Groups[1].Value
 if (!$version -or $interface -ne '16001') { throw 'Version ou interface Forever invalide dans le TOC.' }
