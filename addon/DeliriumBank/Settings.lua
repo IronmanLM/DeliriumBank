@@ -29,7 +29,7 @@ end
 local function leave()if GameTooltip then GameTooltip:Hide()end end
 function ns.CreateConfigPanel(parent,h)
   panel,helpers=parent,h
-  panel.scroll=h.scroll(parent,"DeliriumBankConfigScroll",-246,300)
+  panel.scroll=h.scroll(parent,"DeliriumBankConfigScroll",-280,300)
   panel.rows={};panel.fixedRows={};panel.availableHeight=400
 end
 function ns.RenderConfig()
@@ -55,6 +55,7 @@ function ns.RenderConfig()
     {text="Présentation des sacs",value=prefs.bagMode=="separate" and "Séparés" or "Regroupés",help="Le sac de composants reste séparé à droite dans les deux modes.",click=function()ns.SetBagMode(prefs.bagMode=="separate" and "combined" or "separate")end},
     {text="Remplacer les sacs Blizzard",value=prefs.replaceBags~=false and "Oui" or "Non",help="B utilise les sacs Délirium hors combat. Les sacs Blizzard restent accessibles en combat. Ce réglage se modifie hors combat.",disabled=InCombatLockdown and InCombatLockdown(),click=function()ns.SetBagReplacement(prefs.replaceBags==false)end},
     {text="Garder la fenêtre ouverte en combat",value=prefs.keepOpenInCombat and "Oui" or "Non",help="Conserve les sacs Délirium visibles au passage en combat. Leur affichage et leur disposition restent figés puis sont actualisés après le combat. Le tri est indisponible ; B conserve le comportement Blizzard en combat.",click=function()prefs.keepOpenInCombat=not prefs.keepOpenInCombat end},
+    {text="Remplacer l’interface des métiers Blizzard",value=ns.CraftReplacementEnabled()and "Oui"or "Non",disabled=InCombatLockdown and InCombatLockdown(),help="Oui : ouvrir un de tes métiers affiche Mes crafts et masque la fenêtre Blizzard. Non : l’interface Blizzard reste disponible et Mes crafts reste accessible séparément. Ce réglage est indépendant du remplacement des sacs.",click=function()ns.SetCraftReplacement(not ns.CraftReplacementEnabled())end},
     {text="Icônes de tissu sur les ennemis",value=prefs.clothIcons and "Activées" or "Désactivées",help=clothHelp,click=function()ns.SetClothIcons(not (ns.Private().preferences or {}).clothIcons)end},
     {text="Afficher les taux dans l’infobulle",indent=true,value=prefs.clothTooltip~=false and "Oui" or "Non",disabled=not prefs.clothIcons,help="Affiche ou masque uniquement le bloc de tissus attaché à l’infobulle ennemie. Les icônes et leur seuil restent inchangés. L’infobulle d’origine du jeu reste toujours affichée.",click=function()ns.SetClothTooltip(prefs.clothTooltip==false)end},
     {text="Taux minimum de tissu (%)",value="Valider",number=true,help="Entre 0 et 100, puis Entrée ou Valider. Seules les icônes de tissus dont le taux atteint ce seuil sont affichées. Avec un seuil positif, les taux inconnus sont exclus. 0 affiche tout. Le bloc de détail conserve tous les taux."},
@@ -85,9 +86,9 @@ function ns.RenderConfig()
   local width=panel.scroll.content:GetWidth()
   local y=0
   for index,entry in ipairs(entries)do
-    local fixed=index<=7
+    local fixed=index<=8
     local pool=fixed and panel.fixedRows or panel.rows
-    local slot=fixed and index or index-7
+    local slot=fixed and index or index-8
     local row=pool[slot]
     if not row then
       row=CreateFrame("Button",nil,fixed and panel or panel.scroll.content)
@@ -123,6 +124,6 @@ function ns.RenderConfig()
 end
 function ns.ResizeConfig(width,height)
   panel.availableHeight=height
-  panel.scroll:SetSize(width-24,math.max(90,height-246));panel.scroll.content:SetWidth(width-30)
+  panel.scroll:SetSize(width-24,math.max(90,height-280));panel.scroll.content:SetWidth(width-30)
   ns.RenderConfig()
 end

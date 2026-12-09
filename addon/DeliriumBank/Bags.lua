@@ -520,6 +520,9 @@ function ns.ResizeBagPanel(width,height)
 end
 local function request(action, bag)
   traceBagClick("native-request",{action=action,bag=type(bag)=="number" and bag or nil,bypass=bypass==true,manualNative=manualNative==true})
+  -- Échap et les panneaux natifs ferment aussi les sacs Blizzard.
+  -- Cela ne constitue pas un geste de fermeture de la fenêtre Délirium.
+  if action=="close" then return end
   if mouseIntent or bypass or manualNative or not enabled() or combat() or (type(bag)=="number" and (bag<0 or bag>5)) then return end
   -- Les hooks s'exécutent au retour : l'appel englobant arrive en dernier.
   -- OpenAllBags peut appeler ToggleBackpack/ToggleBag en interne ; son

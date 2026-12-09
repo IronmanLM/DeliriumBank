@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "test": "node tests/addon-smoke.cjs && node tests/addon-ui-orders.cjs"
+    "test": "node tests/addon-smoke.cjs && node tests/addon-ui-orders.cjs && node tests/craft-withdraw.cjs"
   },
   "devDependencies": {
     "fengari": "^0.1.5"

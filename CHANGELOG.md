@@ -1,3 +1,25 @@
+# Délirium Bank 2.0.0
+
+## Nouveau : Mes crafts
+
+- Liste des recettes mémorisées, recherche, menus de métiers et défilement à la molette.
+- Trois disponibilités : sacs ; sacs + banque personnelle + coffre de guilde ; ces sources + sacs partagés des membres.
+- Sélection de plusieurs recettes, quantités et maximum réalisable, avec réservation commune des composants pour éviter les doubles comptes.
+- Prise en compte des sous-recettes connues, des composants intermédiaires déjà disponibles et des surplus.
+- Liste des composants à réunir, puis retrait des quantités nécessaires lorsque la banque personnelle ou le coffre de guilde est ouvert et accessible.
+- Étapes de fabrication ordonnées, vérification des composants, outils et postes requis ; lancement des lots d’une étape par le bouton Créer.
+- Conservation des plans inachevés ; nettoyage des plans terminés en quittant l’onglet. Bouton Reset et confirmation avant de remplacer un plan inachevé.
+- Remplacement facultatif de l’interface des métiers Blizzard, indépendant du remplacement des sacs. La fenêtre native reste masquée au changement d’onglet lorsque le remplacement est actif.
+
+Les recettes doivent avoir été relevées au moins une fois en ouvrant chaque métier. Les retraits respectent les droits du coffre et les places disponibles ; la fabrication nécessite les composants dans les sacs et les prérequis du jeu. Le passage à une autre étape demande un clic. Les recettes à variantes de qualité et les enchantements sans objet produit utilisent l’interface native.
+
+Validation : tests automatisés complets et essais réels en jeu, dont retrait de composants, fabrication, progression, nettoyage de liste, Reset, confirmation de remplacement et choix Blizzard/Délirium.
+
+## Mise à jour
+
+Dans WowUp → Mes addons, actualiser la liste puis mettre à jour Délirium Bank. Taper `/reload` dans WoW après installation.
+
+
 # Delirium Bank 1.9.22
 
 - Correction du double affichage des sacs Blizzard et Délirium au clic sur les icônes de sacs.

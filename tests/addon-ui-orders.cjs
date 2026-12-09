@@ -104,17 +104,34 @@ function base:Hide()self.shown=false end
 function base:SetShown(value)self.shown=value end
 function base:IsShown()return self.shown and (not self.parent or self.parent:IsShown()) end
 function base:SetEnabled(value)self.enabled=value end
+function base:SetChecked(value)self.checked=value end
+function base:GetChecked()return self.checked end
 function base:ClearFocus()self.focus=false end
 function base:SetFocus()self.focus=true end
 function base:HasFocus()return self.focus end
-local font={};for _,name in ipairs({'SetPoint','SetWidth','SetJustifyH','SetText','GetText','SetTextColor','GetStringHeight','ClearAllPoints','Show','Hide'})do font[name]=base[name]end
+local font={};for _,name in ipairs({'SetPoint','SetWidth','SetJustifyH','SetText','GetText','SetTextColor','GetStringHeight','ClearAllPoints','Show','Hide','SetShown'})do font[name]=base[name]end
 function base:CreateFontString()local f=setmetatable({shown=true},{__index=font});self.fonts=self.fonts or {};table.insert(self.fonts,f);return f end
 function base:CreateTexture()return setmetatable({shown=true},{__index=base})end
 function base:RegisterEvent(event)self.events[event]=true end
 function base:SetScript(event,fn)self.scripts[event]=fn end
+function base:HookScript(event,fn)
+ local original=self:GetScript(event)
+ self:SetScript(event,function(...)if original then original(...)end;fn(...)end)
+end
 function base:SetScrollChild(child)self.child=child end
+function base:SetAllPoints()end
+function base:SetFrameLevel(value)self.frameLevel=value end
+function base:EnableMouseWheel()end
+function base:GetVerticalScroll()return self.scrollOffset or 0 end
+function base:SetVerticalScroll(value)
+ local old=self.scrollOffset or 0;self.scrollOffset=value
+ if old~=value and self.scripts.OnVerticalScroll then self.scripts.OnVerticalScroll(self,value)end
+end
 function CreateFrame(kind,name,parent,template)
  local frame=setmetatable({kind=kind,name=name,parent=parent,events={},scripts={},shown=true,enabled=true},{__index=base});frames[#frames+1]=frame
+ if mockSecureTemplate and template and template:find('SecureActionButtonTemplate',1,true)then
+  frame.scripts.OnClick=function(self)self.secureClicks=(self.secureClicks or 0)+1 end
+ end
  if kind=='ItemButton'then
  frame.NewItemTexture=setmetatable({shown=true},{__index=base});frame.BattlepayItemTexture=setmetatable({shown=true},{__index=base});frame.flash=setmetatable({alpha=1},{__index=base})
  frame.flashAnim={playing=true,Stop=function(self)self.playing=false end};frame.newitemglowAnim={playing=true,Stop=function(self)self.playing=false end}
@@ -157,7 +174,7 @@ GameTooltip.HookScript=function(self,event,fn)self.hooks=self.hooks or {};self.h
 local clearTooltip=GameTooltip.ClearLines
 GameTooltip.ClearLines=function(self)clearTooltip(self);self.values={};if self.hooks and self.hooks.OnTooltipCleared then self.hooks.OnTooltipCleared(self)end end
 `);
-  for(const file of ['LocalModel.lua','Settings.lua','DeliriumBank.lua','Orders.lua','Bags.lua','Sharing.lua','ClothData.lua','SkinningData.lua','Cloth.lua','Mail.lua','UI.lua','Minimap.lua'])run(fs.readFileSync('addon/DeliriumBank/'+file,'utf8'));
+  for(const file of ['LocalModel.lua','CraftModel.lua','Settings.lua','DeliriumBank.lua','Orders.lua','Bags.lua','Sharing.lua','ClothData.lua','SkinningData.lua','Cloth.lua','Mail.lua','Crafts.lua','CraftWithdraw.lua','CraftBatch.lua','CraftUI.lua','UI.lua','Minimap.lua'])run(fs.readFileSync('addon/DeliriumBank/'+file,'utf8'));
   run(`fire('PLAYER_ENTERING_WORLD');flush()`);
   const initial=result('table.concat(outbox,"\\n")');run('outbox={}');
   const initialMessages=initial?initial.split('\n'):[];
@@ -171,7 +188,7 @@ assert(DeliriumBankAPI.IsBagWindowShown(),'Sacs est le nouvel onglet principal')
 local snapshot=DeliriumBankAPI.BagSnapshot();assert(snapshot.capacity==15 and snapshot.free==14,'les cases vides réelles restent dans les sacs')
 assert(DeliriumLiveBag0Slot1.nativeCount==7 and DeliriumLiveBag0Slot2.nativeCount==0,'quantités et cases vides')
 assert(DeliriumLiveBag0Slot10.point[2]==364 and DeliriumLiveBag0Slot11.point[2]==4,'les sacs ont dix colonnes')
-assert(DeliriumBankWindow.height==350,'hauteur ajustée aux sacs courts')
+assert(DeliriumBankWindow.height==410,'hauteur ajustée aux sacs courts')
 assert(not DeliriumLiveBag0Slot1.NewItemTexture.shown and not DeliriumLiveBag0Slot2.BattlepayItemTexture.shown,'anciens objets et cases vides sans surbrillance')
 newItems['0:1']=true;DeliriumBankAPI.RenderBags()
 assert(DeliriumLiveBag0Slot1.NewItemTexture.shown and DeliriumLiveBag0Slot1.newitemglowAnim.playing,'nouvel objet en surbrillance')
@@ -606,7 +623,10 @@ for i=1,8 do
  OpenAllBags();flush()
  assert(DeliriumBankAPI.IsBagWindowShown() and not nativeOpen,'les métiers conservent Délirium seul')
 end
-CloseAllBags();flush();assert(not DeliriumBankAPI.IsBagWindowShown(),'fermeture explicite conservée')
+CloseAllBags();flush();assert(DeliriumBankAPI.IsBagWindowShown(),'Échap ferme les sacs natifs sans fermer Délirium')
+for _,name in ipairs(UISpecialFrames)do assert(name~='DeliriumBankWindow','fenêtre exclue des fermetures Échap')end
+press('B');flush();assert(not DeliriumBankAPI.WindowShown(),'B ferme toujours explicitement Délirium')
+fire('MERCHANT_SHOW')
 OpenAllBags();flush();assert(DeliriumBankAPI.IsBagWindowShown() and not nativeOpen,'ouverture automatique depuis une fenêtre fermée')
 ToggleAllBags();flush();assert(not DeliriumBankAPI.IsBagWindowShown(),'bascule explicite conservée')
 fire('MERCHANT_SHOW')
@@ -747,7 +767,7 @@ function IsControlKeyDown()return false end
 function IsAltKeyDown()return false end
 local hookCount=0
 function base:HookScript(event,fn)
- hookCount=hookCount+1
+ if event~='OnVerticalScroll' then hookCount=hookCount+1 end
  local original=self:GetScript(event)
  self:SetScript(event,function(...)if original then original(...)end;fn(...)end)
 end
@@ -803,7 +823,7 @@ local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
 DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankPrivate.preferences.bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='1.9.22','diagnostic enregistré au reload')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.0.0','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
 `);
 console.log('Organisation : réservations par personnage, catégories, quête prioritaire, protection du tri et diagnostic local.');
@@ -887,3 +907,223 @@ DeliriumBankAPI.CloseUI();fire('MERCHANT_SHOW');OpenAllBags();flush()
 assert(DeliriumBankAPI.IsBagWindowShown(),'une nouvelle interaction permet l’ouverture automatique normale')
 `);
 console.log('Priorité utilisateur sans Offhand : clics rapides ou espacés, annulation des réouvertures tardives et nouvelle interaction.');
+const crafting=client('Mitsuki Ishibani');
+crafting.run(`
+mockSecureTemplate=true
+local ns=DeliriumBankAPI
+local function recipe(key,id,name,mats,yield)
+ return{key=key,spellID=tonumber(key:match('%d+')),mode='modern',itemID=id,name=name,profession='Ingénierie',reagents=mats,outputMin=yield or 1,outputMax=yield or 1,observedAt=clock}
+end
+local bar=recipe('modern:1',10,'Barre',{{id=1,count=2,name='Minerai'}},1)
+local powder=recipe('modern:2',20,'Poudre',{{id=2,count=1,name='Pierre'}},2)
+local ammo=recipe('modern:3',30,'Balles en mithril',{{id=10,count=1},{id=20,count=1}},200)
+local book={[bar.key]=bar,[powder.key]=powder,[ammo.key]=ammo}
+local source={{label='Sacs',kind='bags',items={[1]=24,[2]=6}}}
+assert(ns.CraftCapacity(ammo,book,source,true)==12,'12 lots, pas 2400 exécutions')
+assert(ns.CraftCapacity(ammo,book,source,false)==0,'sans intermédiaires : aucune barre en sac')
+local p=assert(ns.PlanCraft(ammo,5,book,source,true))
+assert(p.feasible and p.output==1000 and #p.steps==3,'5 lots produisent 1000 balles')
+assert(p.steps[1].recipe.key==bar.key and p.steps[1].batches==5 and p.steps[2].batches==3 and p.steps[3].root,'ordre et arrondi des lots')
+assert(p.surplus[20]==1 and source[1].items[1]==24,'surplus réutilisable et stock source non muté')
+local sharedRaw=recipe('modern:4',40,'Composé',{{id=1,count=3}},1)
+book[sharedRaw.key]=sharedRaw
+local common=recipe('modern:5',50,'Commun',{{id=10,count=1},{id=40,count=1}},1)
+assert(ns.CraftCapacity(common,book,{{kind='bags',items={[1]=24}}},true)==4,'un même minerai ne peut financer deux branches')
+local existing=assert(ns.PlanCraft(ammo,5,book,{{kind='bags',items={[10]=2,[1]=6,[2]=3,[20]=1}}},true))
+assert(existing.feasible and existing.steps[1].batches==3 and existing.steps[2].batches==2,'intermédiaires existants consommés avant fabrication')
+local cycleA=recipe('modern:6',60,'Cycle A',{{id=70,count=1}},1)
+local cycleB=recipe('modern:7',70,'Cycle B',{{id=60,count=1}},1)
+local cycleBook={[cycleA.key]=cycleA,[cycleB.key]=cycleB}
+assert(not ns.PlanCraft(cycleA,1,cycleBook,{},true).feasible,'cycle sans ressources ne crée rien')
+assert(ns.CraftCapacity(cycleA,cycleBook,{},true)==0)
+assert(ns.PlanCraft(ammo,0,book,source,true)==nil and ns.PlanCraft(ammo,1.5,book,source,true)==nil)
+-- Sacs actuels, banque privée, guilde unique, sacs des membres uniquement.
+ns.BagSnapshot=function()return{bags={{slots={{info={itemID=1,stackCount=2,hyperlink='|Hitem:1|h[Minerai]|h'}}}}}}end
+local own=ns.Private().characters[ns.PlayerKey];own.bank={observedAt=100,items={{id=1,count=3,name='Minerai'}}}
+DeliriumBankDB.guild='Délirium';DeliriumBankDB.guildTabs={[1]={observedAt=90,name='Ressources',items={{id=1,count=4}}}}
+ns.Private().guildShares={['Délirium']={
+ me={actor='Mitsuki Ishibani',sections={[0]={items={{id=1,count=1000}}}}},
+ friend={actor='Amie',sections={[0]={observedAt=80,items={{id=1,count=5}}},[6]={items={{id=1,count=2000}}}}}
+}}
+local function total(scope)local n=0;for _,s in ipairs(ns.CraftSources(scope))do n=n+(s.items[1]or 0)end;return n end
+assert(total(1)==2 and total(2)==9 and total(3)==14,'colonnes cumulatives sans banque de membre ni propre partage doublé')
+DeliriumBankDB.guild='Autre';assert(total(2)==5,'coffre d’une autre guilde exclu');DeliriumBankDB.guild='Délirium'
+-- Adaptateur moderne Forever : uniquement recettes apprises et notre métier.
+Enum.CraftingReagentType={Basic=0,Optional=1}
+local nativeCalls=0;local linked=false;local learned=true
+C_Item.GetItemNameByID=function(id)return 'Composant '..id end
+C_TradeSkillUI={
+ GetBaseProfessionInfo=function()return{professionName='Ingénierie'}end,
+ GetAllRecipeIDs=function()return{101,102,103,104}end,
+ GetRecipeInfo=function(id)return{name='Recette '..id,learned=id~=102 and learned}end,
+ GetRecipeItemLink=function(id)return '|Hitem:'..id..'|h[Produit]|h' end,
+ GetRecipeSchematic=function(id)
+  if id==103 then return{quantityMin=1,quantityMax=1,reagentSlotSchematics={{reagentType=0,quantityRequired=1,reagents={{itemID=1},{itemID=2}}}}}end
+  return{quantityMin=200,quantityMax=200,reagentSlotSchematics={{reagentType=0,quantityRequired=1,reagents={{itemID=1}}},{reagentType=1,required=false,quantityRequired=1,reagents={{itemID=999}}}}}
+ end,
+ IsTradeSkillLinked=function()return linked end,
+ GetRecipeRequirements=function()return{}end,
+ CraftRecipe=function(id,quantity)assert(id==101 and quantity==1);nativeCalls=nativeCalls+1 end
+}
+fire('TRADE_SKILL_SHOW');flush()
+assert(ns.CraftStore().recipes['modern:101'].outputMin==200)
+assert(not ns.CraftStore().recipes['modern:102'],'non appris exclu')
+assert(ns.CraftStore().recipes['modern:103'].unsupported,'choix multiples signalés sans inventer une quantité')
+assert(#ns.CraftStore().recipes['modern:101'].reagents==1,'optionnel exclu')
+local saved=ns.CraftStore().scans['Ingénierie'].observedAt
+linked=true;clock=clock+1;assert(not ns.CaptureCrafts() and ns.CraftStore().scans['Ingénierie'].observedAt==saved,'métier lié ne remplace pas mes recettes');linked=false
+assert(ns.NewCraftJob('modern:101',2,1,true))
+local outgoing=#outbox
+ns.OpenCraftWindow();flush();assert(DeliriumBankWindow.tab==6 and #outbox==outgoing,'consulter les crafts ne publie rien')
+assert(ns.CraftNextBatch());assert(nativeCalls==1 and ns.CraftIsPending())
+assert(not ns.CraftNextBatch(),'pas de double lancement pendant une fabrication')
+fire('UNIT_SPELLCAST_SUCCEEDED','target','wrong',101);assert(ns.CraftStore().job.completed==0)
+fire('UNIT_SPELLCAST_SUCCEEDED','player','one',101);assert(ns.CraftStore().job.completed==1)
+fire('UNIT_SPELLCAST_SUCCEEDED','player','one',101);assert(ns.CraftStore().job.completed==1,'succès dupliqué non recompté');flush()
+assert(ns.CraftNextBatch());fire('UNIT_SPELLCAST_FAILED','player','two',101);assert(ns.CraftStore().job.completed==1,'échec ne valide rien');flush()
+mockCombat=true;assert(not ns.CraftNextBatch() and nativeCalls==2,'pas de lancement en combat');mockCombat=false
+assert(ns.CraftNextBatch());fire('UNIT_SPELLCAST_SUCCEEDED','player','three',101);flush()
+assert(ns.CurrentCraftPlan().done and nativeCalls==3,'objectif atteint après deux vrais succès')
+-- Plusieurs lots : un clic natif, un succès par lot, doublons et arrêt partiel.
+C_TradeSkillUI.CraftRecipe=function(id,quantity)assert(id==101 and quantity==2);nativeCalls=nativeCalls+1 end
+assert(ns.NewCraftJob('modern:101',2,1,true))
+assert(ns.CraftNextBatch(15) and ns.CraftIsPending(),'quantité plafonnée au besoin et au stock')
+fire('UNIT_SPELLCAST_SUCCEEDED','player','batch1',101)
+assert(ns.CraftIsPending() and ns.CraftStore().job.completed==1,'reste en cours après le premier lot')
+fire('UNIT_SPELLCAST_SUCCEEDED','player','batch1',101)
+assert(ns.CraftStore().job.completed==1,'doublon ignoré au milieu de la série')
+fire('UNIT_SPELLCAST_SUCCEEDED','player','batch2',101);flush()
+assert(not ns.CraftIsPending() and ns.CurrentCraftPlan().done,'série terminée seulement après deux succès')
+-- Même suivi sur le nouveau plan multiple, avec interruption partielle.
+ns.CraftStore().draft={['modern:101']=400}
+assert(ns.NewCraftSelection(true));local eventJob=ns.CraftStore().job
+assert(ns.CraftNextBatch(2))
+fire('UNIT_SPELLCAST_SUCCEEDED','player','selection1',101)
+fire('UNIT_SPELLCAST_SUCCEEDED','player','selection1',101)
+assert(eventJob.steps[1].completed==1 and eventJob.completed==1,'un seul lot réel après doublon')
+fire('UNIT_SPELLCAST_INTERRUPTED','player','selectionInterrupted',101);flush()
+assert(eventJob.steps[1].completed==1 and not ns.CraftIsPending(),'interruption conserve le lot terminé')
+C_TradeSkillUI.CraftRecipe=function(id,quantity)assert(id==101 and quantity==1);nativeCalls=nativeCalls+1 end
+assert(ns.CraftNextBatch(2))
+fire('UNIT_SPELLCAST_SUCCEEDED','player','selection2',101);flush()
+assert(ns.CurrentCraftPlan().done and eventJob.steps[1].completed==2,'reprise limitée au lot restant')
+-- Liste et plan, configuration toujours après Mes crafts.
+local craftPanel=DeliriumBankWindow.crafts
+local selections={{key=ammo.key,batches=5},{key=bar.key,batches=2}}
+local joint=assert(ns.PlanCraftSelection(selections,book,source,true))
+assert(joint.feasible and joint.used[1]==14 and joint.used[2]==3,'ressources partagées entre plusieurs sélections')
+local remaining=ns.CraftUnreservedSources(selections,bar.key,book,source,true)
+assert(ns.CraftCapacity(bar,book,remaining,true)==7,'maximum après réservation des autres produits')
+ns.CraftStore().recipes=book;ns.CraftStore().draft={[ammo.key]=1000,[bar.key]=2}
+local live={[1]=14,[2]=3}
+ns.CraftSources=function(scope)return{{kind='bags',label='Mes sacs',items=live}},{} end
+ns.RenderCrafts()
+assert(not craftPanel.quantity and not craftPanel.maximum,'aucun contrôle global Lots / Max')
+assert(not craftPanel.previous and not craftPanel.next,'aucune pagination de recettes')
+local firstRecipe=craftPanel.list.rows[1].recipe.key
+craftPanel.list:SetHeight(48);ns.RenderCrafts()
+craftPanel.list.scripts.OnMouseWheel(craftPanel.list,-1)
+assert(craftPanel.list:GetVerticalScroll()==48 and craftPanel.list.rows[1].recipe.key~=firstRecipe,'la molette affiche la recette suivante')
+assert(ns.CraftDraft()[ammo.key]==1000 and ns.CraftDraft()[bar.key]==2,'le défilement conserve la sélection')
+craftPanel.list.scripts.OnMouseWheel(craftPanel.list,-1000)
+assert(craftPanel.list:GetVerticalScroll()==craftPanel.list.content:GetHeight()-48,'défilement borné à la fin')
+craftPanel.list:SetVerticalScroll(0);craftPanel.list:SetHeight(210);ns.RenderCrafts()
+craftPanel.profession.scripts.OnClick(craftPanel.profession)
+assert(craftPanel.profession.menu:IsShown() and #craftPanel.profession.menu.rows>=2,'véritable choix déroulant de métier')
+craftPanel.profession.menu:Hide()
+craftPanel.recursive.scripts.OnClick(craftPanel.recursive)
+assert(craftPanel.recursive.menu:IsShown() and #craftPanel.recursive.menu.rows==2,'choix des composants déroulant')
+craftPanel.recursive.menu:Hide()
+assert(ns.NewCraftSelection(true));local batch=ns.CraftStore().job
+assert(batch.scope==2 and #batch.selections==2 and #batch.steps==4,'plan multiple par défaut sans sacs des membres')
+craftPanel.SetView('materials');assert(DeliriumBankCraftPlan:IsShown() and not DeliriumBankCraftRecipes:IsShown())
+assert(ns.CurrentCraftPlan().ready and craftPanel.stepsButton.enabled,'toutes les matières réunies')
+live[1]=13;ns.RenderCrafts();assert(not craftPanel.stepsButton.enabled,'une matière manquante bloque les étapes');live[1]=14
+C_TradeSkillUI.GetRecipeRequirements=function()return{{name='Enclume',met=false}}end
+assert(not ns.CraftStepReadiness(1),'enclume absente : grisé')
+C_TradeSkillUI.GetRecipeRequirements=function()return{}end
+assert(ns.CraftStepReadiness(1) and not ns.CraftStepReadiness(2),'ordre strict')
+craftPanel.SetView('steps')
+local action=craftPanel.detailScroll.rows[1].action
+action.scripts.OnClick(action,'LeftButton',true)
+assert(action.secureClicks==1,'le gestionnaire natif sécurisé reste intact avant le traitement Délirium')
+local first=batch.steps[1]
+for i=1,first.batches do ns.CraftRecordBatchSuccess(batch,1)end
+local bp=ns.CurrentCraftPlan();assert(bp.completedSteps[1]==first and bp.steps[1].index==2,'étape terminée en fin de liste sans changer les numéros')
+craftPanel.SetView('steps');assert(craftPanel.detailScroll.rows[1].stepIndex==2,'prochaine étape en tête')
+ProfessionsFrame=CreateFrame('Frame');ProfessionsFrame.alpha=.8
+function ProfessionsFrame:GetAlpha()return self.alpha end
+function ProfessionsFrame:GetScale()return self.scale or 1 end
+function ProfessionsFrame:SetScale(n)self.scale=n end
+ns.CraftConcealProfession(true);assert(ProfessionsFrame.alpha==0 and ProfessionsFrame.scale==.001 and ProfessionsFrame:IsShown(),'session native conservée sans fenêtre visible')
+ns.SetCraftReplacement(false);assert(ProfessionsFrame.alpha==.8 and ProfessionsFrame.scale==1,'restauration de la fenêtre native')
+ns.SetCraftReplacement(true)
+local window=DeliriumBankWindow;window:SetSize(720,540);window.applyLayout();flush()
+assert(window.crafts.width==612 and DeliriumBankCraftPlan.width>0,'petite fenêtre ajustée')
+assert(not window.crafts.withdraw.enabled,'retrait grisé hors banque')
+window:SetSize(1100,700);window.applyLayout();flush()
+assert(DeliriumBankCraftPlan:IsShown() and not DeliriumBankCraftRecipes:IsShown(),'pages distinctes en fenêtre large')
+window:SetSize(720,540);window.applyLayout();flush()
+assert(not DeliriumBankCraftRecipes:IsShown(),'retour petite fenêtre sans chevauchement')
+local craftY,configY
+for _,frame in ipairs(frames)do
+ if frame.Select and frame.scripts.OnEnter then
+  frame.scripts.OnEnter(frame)
+  if GameTooltip.lines[1]=='Mes crafts' then craftY=frame.point[3]end
+  if GameTooltip.lines[1]=='Configuration' then configY=frame.point[3]end
+ end
+end
+assert(craftY and configY and configY<craftY,'configuration sous les crafts')
+-- Navigation et remplacement explicite d’un plan inachevé.
+assert(not craftPanel.prepare and craftPanel.plan:GetText()=='Liste des composants','une seule action pour calculer la liste')
+craftPanel.SetView('recipes');craftPanel.plan.scripts.OnClick()
+assert(ns.CraftStore().job==batch and not craftPanel.confirm:IsShown(),'même sélection : conserver la progression')
+craftPanel.SetView('recipes');ns.CraftDraft()[ammo.key]=1200
+craftPanel.plan.scripts.OnClick()
+assert(craftPanel.confirm:IsShown() and ns.CraftStore().job==batch,'remplacement en attente de confirmation')
+craftPanel.confirm.cancel.scripts.OnClick()
+assert(ns.CraftStore().job==batch and batch.steps[1].completed==first.batches,'annulation sans perte du plan')
+craftPanel.plan.scripts.OnClick();craftPanel.confirm.accept.scripts.OnClick()
+local replacement=ns.CraftStore().job
+assert(replacement~=batch and replacement.selections[3]==nil and replacement.steps[1].completed==0,'confirmation remplace les anciennes étapes')
+assert(ns.CraftSelectionMatches(replacement,true),'nouvelle sélection et quantités reprises')
+craftPanel.scripts.OnHide()
+assert(ns.CraftStore().job==replacement and ns.CraftDraft()[ammo.key]==1200,'fermer un plan inachevé conserve les données')
+craftPanel.scripts.OnShow()
+craftPanel.reset.scripts.OnClick();assert(craftPanel.confirm:IsShown())
+craftPanel.confirm.cancel.scripts.OnClick();assert(ns.CraftStore().job==replacement,'Reset annulé conserve le plan')
+craftPanel.reset.scripts.OnClick();craftPanel.confirm.accept.scripts.OnClick()
+assert(not ns.CraftStore().job and next(ns.CraftDraft())==nil,'Reset confirmé vide plan et sélection')
+ns.CraftStore().draft={[bar.key]=1};assert(ns.NewCraftSelection(true))
+local finished=ns.CraftStore().job;ns.CraftRecordBatchSuccess(finished,1)
+assert(ns.CraftJobFinished(finished) and next(ns.CraftDraft())==nil,'la sélection terminée est décochée')
+craftPanel.scripts.OnHide();assert(not ns.CraftStore().job,'fermer supprime le plan terminé')
+craftPanel.scripts.OnShow();assert(not ns.CraftStore().job and next(ns.CraftDraft())==nil,'réouvrir reste vide')
+ns.CraftStore().draft={[bar.key]=1};assert(ns.NewCraftSelection(true))
+local changed=ns.CraftStore().job;ns.CraftStore().draft={[ammo.key]=200}
+ns.CraftRecordBatchSuccess(changed,1);ns.CraftCleanupFinished()
+assert(ns.CraftDraft()[ammo.key]==200,'terminer un ancien plan ne supprime pas une nouvelle sélection')
+-- Préférence des métiers indépendante des sacs et des fenêtres natives.
+local bagPreference=(ns.Private().preferences or {}).replaceBags
+local oldOpen=ns.OpenCraftWindow;local openings=0;ns.OpenCraftWindow=function()openings=openings+1 end
+ns.SetCraftReplacement(false);ns.CraftConcealProfession(true)
+assert(ProfessionsFrame.alpha==.8 and not ns.CraftReplacementEnabled(),'mode natif ne masque pas Blizzard')
+fire('TRADE_SKILL_SHOW');assert(openings==0,'mode natif ne redirige pas le métier')
+ns.SetCraftReplacement(true);fire('TRADE_SKILL_SHOW')
+assert(openings==1 and ProfessionsFrame.alpha==0,'remplacement activé ouvre Délirium et masque Blizzard')
+craftPanel.scripts.OnHide();fire('BAG_UPDATE_DELAYED')
+assert(ProfessionsFrame.alpha==0,'quitter Mes crafts ne fait pas réapparaître Blizzard')
+ns.SetCraftReplacement(false);assert(ProfessionsFrame.alpha==.8,'désactiver restaure la fenêtre native même hors onglet craft')
+ns.SetCraftReplacement(true);craftPanel.scripts.OnShow()
+linked=true;fire('TRADE_SKILL_SHOW');linked=false;assert(openings==1,'métier lié ne redirige pas')
+assert((ns.Private().preferences or {}).replaceBags==bagPreference,'option des sacs conservée')
+ns.OpenCraftWindow=oldOpen;ns.CraftConcealProfession(false)
+window.selectTab(4);ns.RenderConfig()
+local craftOption,bagOption
+for i,row in pairs(window.config.fixedRows)do
+ if row.label:GetText()=='Remplacer l’interface des métiers Blizzard'then craftOption=i end
+ if row.label:GetText()=='Remplacer les sacs Blizzard'then bagOption=i end
+end
+assert(craftOption and bagOption and craftOption>bagOption,'réglage métier placé sous les options de sacs')
+`);
+console.log('Crafts : lots, chaînes, surplus, ressources communes, cycles, sources sans doublons, relevé Forever privé, étapes manuelles et succès réels.');

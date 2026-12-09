@@ -242,13 +242,14 @@ local function create()
   ui.version:SetText(ns.Version or "?");ui.version:SetTextColor(0.65,0.62,0.5)
   ui:EnableMouse(true); ui:SetMovable(true); ui:RegisterForDrag("LeftButton")
   ui:SetScript("OnDragStart",function(self) if not InCombatLockdown or not InCombatLockdown() then self:StartMoving() end end); ui:SetScript("OnDragStop",function(self) self:StopMovingOrSizing();self.savePosition() end)
-  table.insert(UISpecialFrames,"DeliriumBankWindow")
+  -- Échap conserve la fenêtre ouverte ; les champs libèrent seulement le focus.
   local bagsButton = navIcon(ui,"Sacs",133633,16,function() ui.selectTab(1) end)
   local summaryButton = navIcon(ui,"Banques",133784,68,function() ui.selectTab(2) end)
   local ordersButton = navIcon(ui,"Bordereaux de commande",134939,120,function() ui.selectTab(3) end)
-  local configButton=navIcon(ui,"Configuration",134063,224,function()ui.selectTab(4)end)
+  local craftsButton=navIcon(ui,"Mes crafts",136240,224,function()ui.selectTab(6)end)
+  local configButton=navIcon(ui,"Configuration",134063,276,function()ui.selectTab(4)end)
   local mailButton=navIcon(ui,"Courrier",133469,172,function()ui.selectTab(5)end)
-  ui.closeButton=navIcon(ui,"Fermer", "Interface\\Buttons\\UI-Panel-MinimizeButton-Up",276,function()
+  ui.closeButton=navIcon(ui,"Fermer", "Interface\\Buttons\\UI-Panel-MinimizeButton-Up",328,function()
     if GameTooltip then GameTooltip:Hide()end
     ns.CloseUI()
   end)
@@ -267,6 +268,8 @@ local function create()
   ns.UpdateMailBadge()
   ui.mail=CreateFrame("Frame",nil,ui);ui.mail:SetPoint("TOPLEFT",84,-16)
   ns.CreateMailPanel(ui.mail,{label=label,button=button,scroll=scroll})
+  ui.crafts=CreateFrame("Frame",nil,ui);ui.crafts:SetPoint("TOPLEFT",84,-16)
+  ns.CreateCraftPanel(ui.crafts,{label=label,button=button,edit=edit,scroll=scroll})
   ui.config=CreateFrame("Frame",nil,ui);ui.config:SetPoint("TOPLEFT",84,-16)
   ns.CreateConfigPanel(ui.config,{label=label,button=button,scroll=scroll})
   ui.bags = CreateFrame("Frame",nil,ui); ui.bags:SetPoint("TOPLEFT",84,-16); ui.bags:SetSize(910,490)
@@ -335,18 +338,19 @@ local function create()
     local previous=ui.tab
     ui.tab = index
     if index==1 then
-      ui.bagContentHeight=nil;ui:SetResizeBounds(720,350,maxW,maxH)
+      ui.bagContentHeight=nil;ui:SetResizeBounds(720,410,maxW,maxH)
     elseif previous==1 then
       ui:SetResizeBounds(720,540,maxW,maxH)
       ui:SetHeight(math.max(540,math.min(maxH,tonumber((ns.Private().preferences or {}).windowHeight) or 640)))
       ui.applyLayout()
     end
-    ui.bags:SetShown(index==1); ui.summary:SetShown(index==2); ui.orders:SetShown(index==3);ui.config:SetShown(index==4);ui.mail:SetShown(index==5)
-    bagsButton:Select(index==1); summaryButton:Select(index==2); ordersButton:Select(index==3);configButton:Select(index==4);mailButton:Select(index==5); status("")
+    ui.bags:SetShown(index==1); ui.summary:SetShown(index==2); ui.orders:SetShown(index==3);ui.config:SetShown(index==4);ui.mail:SetShown(index==5);ui.crafts:SetShown(index==6)
+    bagsButton:Select(index==1); summaryButton:Select(index==2); ordersButton:Select(index==3);configButton:Select(index==4);mailButton:Select(index==5);craftsButton:Select(index==6); status("")
     if index == 1 then ns.RenderBags(); if not ns.BagRenderError then ns.CloseNativeBags() end
     elseif index == 2 then renderSummary()
     elseif index==4 then ns.RenderConfig()
     elseif index==5 then ns.RefreshMailbox();ns.RenderMail()
+    elseif index==6 then ns.RenderCrafts()
     else showOrderMode(ui.mode or "board"); local ok, err = ns.RequestOrders(); status(ok and ns.CommStatus or err,not ok) end
     if index~=1 and not ns.BagRenderError then ns.CloseNativeBags()end
   end
@@ -355,11 +359,12 @@ local function create()
     ui.layoutDeferred=nil
     local width,height=ui:GetWidth()-108,ui:GetHeight()-60
     ui.rail:SetSize(62,ui:GetHeight()-16)
-    for _,p in ipairs({ui.bags,ui.summary,ui.orders,ui.config,ui.mail})do p:SetSize(width,height)end
+    for _,p in ipairs({ui.bags,ui.summary,ui.orders,ui.config,ui.mail,ui.crafts})do p:SetSize(width,height)end
     ui.bags:SetHeight(ui:GetHeight()-30)
     ns.ResizeBagPanel(width,ui:GetHeight()-30)
     ns.ResizeConfig(width,height)
     ns.ResizeMail(width,height)
+    ns.ResizeCrafts(width,height)
     local searchW=width-382
     ui.search:SetWidth(searchW);place(filter,100+searchW,0,160);place(ui.summaryRefresh,272+searchW,0,110)
     ui.summaryCount:SetWidth(width);ui.summaryLegend:SetWidth(width);ui.summaryEmpty:SetWidth(width-24)
@@ -429,11 +434,11 @@ function ns.FitBagWindow(contentHeight)
   if not ui or ui.tab~=1 or ui.bagContentHeight==contentHeight then return end
   if InCombatLockdown and InCombatLockdown() then return end
   ui.bagContentHeight=contentHeight
-  local maxHeight=math.max(350,math.min(1200,UIParent:GetHeight()-24))
-  ui:SetHeight(math.max(350,math.min(maxHeight,contentHeight+96)))
+  local maxHeight=math.max(410,math.min(1200,UIParent:GetHeight()-24))
+  ui:SetHeight(math.max(410,math.min(maxHeight,contentHeight+96)))
   ui.applyLayout()
 end
-function ns.RefreshUI() if ui and ui:IsShown() then if ui.tab == 1 then ns.RenderBags() elseif ui.tab==4 then ns.RenderConfig() elseif ui.tab==5 then ns.RenderMail() else renderSummary() end end end
+function ns.RefreshUI() if ui and ui:IsShown() then if ui.tab == 1 then ns.RenderBags() elseif ui.tab==4 then ns.RenderConfig() elseif ui.tab==5 then ns.RenderMail() elseif ui.tab==6 then ns.RenderCrafts() else renderSummary() end end end
 function ns.RefreshOrders()
   if ui and ui:IsShown() then renderOrders(); if ns.CommError then status(ns.CommStatus,true) end end
 end
@@ -444,6 +449,12 @@ function ns.ToggleUI(tab)
   ui:Show(); ui.selectTab(tab or 1)
 end
 function ns.IsBagWindowShown() return ui and ui:IsShown() and ui.tab==1 end
+function ns.OpenCraftWindow()
+  if InCombatLockdown and InCombatLockdown()then return false end
+  if not ui then create()end
+  ui:Show();if ui.tab~=6 then ui.selectTab(6)else ns.RenderCrafts()end
+  return true
+end
 function ns.CloseUI(userAction)
   if not ui then return true end
   if InCombatLockdown and InCombatLockdown() and ui.IsProtected and ui:IsProtected() then return false end

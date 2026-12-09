@@ -1,3 +1,7 @@
+## Version 2.0.0 : Mes crafts
+
+Recettes mémorisées, disponibilités selon les stocks, sélection de plusieurs produits, sous-recettes, liste des composants, retraits en banque et étapes de fabrication. Le remplacement de la fenêtre des métiers Blizzard est facultatif. Voir [les notes de version](CHANGELOG.md).
+
 # Delirium Bank — WoW Forever
 
 Sacs compacts, banques de Délirium, bordereaux de commande, courrier privé et tissus possibles des ennemis.

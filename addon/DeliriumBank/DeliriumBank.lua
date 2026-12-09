@@ -3,7 +3,7 @@
 local _, ns = ...
 ns = ns or DeliriumBankAPI or {}
 DeliriumBankAPI = ns
-ns.Version = "1.9.22"
+ns.Version = "2.0.0"
 local TARGET = "Grandgourou Skippy"
 local GUILD = "Délirium"
 local active, contributor, bankOpen, guildOpen = false, false, false, false
@@ -183,8 +183,8 @@ end)
 SLASH_DELIRIUMBANK1 = "/deliriumbank"
 SlashCmdList.DELIRIUMBANK = function(command)
   command = (command or ""):lower():match("^%s*(.-)%s*$")
-  if command == "" or command == "ouvrir" or command == "commandes" or command == "coffres" or command == "config" or command=="courrier" then
-    if ns.ToggleUI then ns.ToggleUI(command=="courrier" and 5 or command=="config" and 4 or command == "commandes" and 3 or command == "coffres" and 2 or 1) end
+  if command == "" or command == "ouvrir" or command == "commandes" or command == "coffres" or command == "config" or command=="courrier" or command=="crafts" then
+    if ns.ToggleUI then ns.ToggleUI(command=="crafts" and 6 or command=="courrier" and 5 or command=="config" and 4 or command == "commandes" and 3 or command == "coffres" and 2 or 1) end
     return
   end
   if not contributor then print("Délirium : ce personnage doit appartenir à la guilde Délirium (EU)."); return end
