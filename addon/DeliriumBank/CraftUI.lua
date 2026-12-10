@@ -13,10 +13,13 @@ local function tip(f,title,body)
 end
 local function say(s)ns.CraftStatus=s;panel.message:SetText(s or "")end
 local function icon(parent,x,y,id)
-  local t=parent:CreateTexture(nil,"ARTWORK");t:SetPoint("TOPLEFT",x,-y);t:SetSize(30,30)
+  local hit=CreateFrame("Frame",nil,parent);hit:SetPoint("TOPLEFT",x,-y);hit:SetSize(30,30);hit:EnableMouse(true);hit.itemID=id
+  hit:SetScript("OnEnter",function(self)if self.itemID and GameTooltip then GameTooltip:SetOwner(self,"ANCHOR_RIGHT");GameTooltip:SetHyperlink("item:"..self.itemID);GameTooltip:Show()end end)
+  hit:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide()end end)
+  local t=hit:CreateTexture(nil,"ARTWORK");t:SetPoint("TOPLEFT",0,0);t:SetSize(30,30);t.hit=hit
   t:SetTexture((C_Item and C_Item.GetItemIconByID and id and C_Item.GetItemIconByID(id)) or 134400);return t
 end
-local function setIcon(t,id)t:SetTexture((C_Item and C_Item.GetItemIconByID and id and C_Item.GetItemIconByID(id))or 134400)end
+local function setIcon(t,id)t.hit.itemID=id;t.hit:SetShown(id~=nil);t:SetTexture((C_Item and C_Item.GetItemIconByID and id and C_Item.GetItemIconByID(id))or 134400)end
 local function name(id)return ns.Text(ns.CraftItemName(id))end
 local function dropdown(label,options,choose)
   local b=h.button(panel,label.."  "..arrow,0,0,180,function(self)
@@ -38,7 +41,7 @@ end
 local function commit(row)
   if row.automatic or not row.recipe then return end
   local n=tonumber(row.quantity:GetText()) or 0;n=math.floor(math.max(0,math.min(1000000000,n)))
-  if n>0 then ns.CraftDraft()[row.recipe.key]=n else ns.CraftDraft()[row.recipe.key]=nil end
+  if n>0 then ns.CraftDraft()[row.recipe.key]=n*(row.recipe.outputMin or 1) else ns.CraftDraft()[row.recipe.key]=nil end
 end
 local function switch(nextView)
   if nextView=="recipes"then ns.CraftCleanupFinished()end
@@ -83,10 +86,10 @@ function ns.CreateCraftPanel(parent,helpers)
     local job=ns.CraftStore().job
     if job and not ns.CraftJobFinished(job)then confirmAction("Abandonner le plan inachevé et vider toutes les sélections ?",reset)else reset()end
   end)
-  panel.stepsButton=h.button(panel,"Étapes de fabrication",0,0,190,function()local p=ns.CurrentCraftPlan();if p and p.ready then switch("steps")end end)
+  panel.stepsButton=h.button(panel,"Fabriquer",0,0,190,function()local p=ns.CurrentCraftPlan();if p and p.ready then switch("steps")end end)
   panel.source=h.label(panel,"Sacs + banque personnelle + guilde",0,0,400,"GameFontNormal")
   panel.heading=h.label(panel,"Recette",0,0,180,"GameFontNormal")
-  panel.headers={};for _,text in ipairs({"Sacs","+ Banques","+ Membres","Quantité"})do panel.headers[#panel.headers+1]=h.label(panel,text,0,0,65,"GameFontNormalSmall")end
+  panel.headers={};for _,text in ipairs({"Sacs","+ Banques","+ Membres","Lots"})do panel.headers[#panel.headers+1]=h.label(panel,text,0,0,65,"GameFontNormalSmall")end
   panel.list=h.scroll(panel,"DeliriumBankCraftRecipes",-132,210)
   panel.list:EnableMouseWheel(true)
   panel.list:SetScript("OnMouseWheel",function(self,delta)
@@ -122,16 +125,16 @@ local function recipeRow(index)
     local r=row.recipe;local sources=ns.CraftUnreservedSources(ns.CraftSelections(),r.key,ns.CraftStore().recipes,ns.CraftSources(2),recursive)
     local lots=ns.CraftCapacity(r,ns.CraftStore().recipes,sources,recursive)
     if lots==nil then say("Maximum indisponible pour cette recette.");return end
-    row.quantity:SetText(tostring(lots*(r.outputMin or 1)));commit(row);ns.RenderCrafts()
+    row.quantity:SetText(tostring(lots));commit(row);ns.RenderCrafts()
   end)
-  tip(row.maximum,"Maximum sacs + banques","Quantité maximale avec tes sacs, ta banque personnelle et le coffre de guilde, après réservation des autres recettes cochées. Les sacs des membres sont exclus de ce maximum.")
+  tip(row.maximum,"Maximum sacs + banques","Nombre maximal de lots avec tes sacs, ta banque personnelle et le coffre de guilde, après réservation des autres recettes cochées. Les sacs des membres sont exclus de ce maximum.")
   row.check:SetScript("OnClick",function()
     if row.automatic then return end
-    local draft=ns.CraftDraft();if draft[row.recipe.key]then draft[row.recipe.key]=nil else draft[row.recipe.key]=math.max(1,tonumber(row.quantity:GetText())or 1)end;ns.RenderCrafts()
+    local draft=ns.CraftDraft();if draft[row.recipe.key]then draft[row.recipe.key]=nil else draft[row.recipe.key]=math.max(1,math.floor(tonumber(row.quantity:GetText())or 1))*(row.recipe.outputMin or 1)end;ns.RenderCrafts()
   end)
   row.quantity:SetScript("OnEnterPressed",function(self)commit(row);self:ClearFocus();ns.RenderCrafts()end)
   row.quantity:SetScript("OnEditFocusLost",function()commit(row);ns.RenderCrafts()end)
-  tip(row.check,"Sélectionner la recette",function()return row.automatic and "Sous-recette ajoutée automatiquement. Sa quantité dépend des produits sélectionnés." or "Coche plusieurs produits. La quantité est exprimée en objets ; les lots sont arrondis au rendement de la recette." end)
+  tip(row.check,"Sélectionner la recette",function()return row.automatic and "Sous-recette ajoutée automatiquement. Son nombre de lots dépend des produits sélectionnés." or "Coche plusieurs produits. La quantité et les disponibilités sont exprimées en lots ; le rendement par lot est indiqué sous la recette." end)
   panel.list.rows[index]=row;return row
 end
 local function detailRow(index)
@@ -168,7 +171,7 @@ local function details(plan)
   if not job or not plan then line(nil,"Aucun plan préparé.","Coche les recettes souhaitées puis clique sur Liste des composants.")
   elseif not job.batch then line(nil,"Plan de l’ancienne présentation.","Retourne aux recettes et prépare ta sélection pour utiliser les nouvelles étapes.")
   elseif view=="materials"then
-    for _,selection in ipairs(job.selections)do local r=ns.CraftStore().recipes[selection.key];line(r.itemID,ns.Text(r.name),selection.quantity.." objet(s) souhaité(s) · "..selection.batches.." lot(s), soit "..selection.batches*(r.outputMin or 1).." objet(s)")end
+    for _,selection in ipairs(job.selections)do local r=ns.CraftStore().recipes[selection.key];line(r.itemID,ns.Text(r.name),selection.batches.." lot(s), soit "..selection.batches*(r.outputMin or 1).." objet(s)")end
     line(nil,"Composants à réunir","Dans mes sacs / quantité nécessaire")
     for _,m in ipairs(plan.requirements)do
       local color=m.have>=m.needed and "|cff77dd77" or "|cffffbb66"
@@ -202,10 +205,10 @@ function ns.RenderCrafts()
   for _,f in ipairs({panel.search,panel.profession,panel.recursive,panel.heading,panel.count})do f:SetShown(catalog)end
   for _,f in ipairs(panel.headers)do f:SetShown(catalog)end
   panel.source:SetShown(not catalog);panel.withdraw:SetShown(view=="materials")
-  panel.recipesButton:SetShown(not catalog);panel.plan:Show();panel.plan:SetEnabled(not ns.CraftIsPending()and not ns.CraftWithdrawalPending())
+  panel.recipesButton:SetShown(not catalog);panel.plan:SetShown(catalog);panel.plan:SetEnabled(not ns.CraftIsPending()and not ns.CraftWithdrawalPending())
   panel.reset:SetEnabled(not ns.CraftIsPending()and not ns.CraftWithdrawalPending())
   local plan=ns.CurrentCraftPlan()
-  panel.stepsButton:SetShown(not catalog);panel.stepsButton:SetEnabled(plan and job and job.batch and plan.ready and not ns.CraftWithdrawalPending())
+  panel.stepsButton:SetShown(view=="materials");panel.stepsButton:SetEnabled(plan and job and job.batch and plan.ready and not ns.CraftWithdrawalPending())
   local withdraw=ns.CraftCanWithdraw();panel.withdraw:SetEnabled(withdraw)
   panel.withdraw:SetText(withdraw and "Récupérer les composants" or ns.CraftWithdrawalPending() and "Retrait en cours…" or "Ouvrir la banque")
   panel.message:SetText(ns.CraftStatus or "")
@@ -232,12 +235,12 @@ function ns.RenderCrafts()
     setIcon(row.icon,r.itemID);row.name:SetText(ns.Text(r.name));row.name:SetWidth(math.max(90,width-330));row.yield:SetWidth(math.max(90,width-330));row.yield:SetText((row.automatic and "Sous-recette · " or "")..ns.Text(r.profession).." · "..(r.outputMin or 1).." / lot")
     row.check:SetChecked(row.automatic or ns.CraftDraft()[r.key]~=nil);row.check:SetEnabled(not row.automatic and not r.unsupported)
     row.quantity:SetEnabled(not row.automatic and not r.unsupported);row.maximum:SetEnabled(not row.automatic and not r.unsupported)
-    if not row.quantity:HasFocus()then row.quantity:SetText(tostring(automatic[r.key] or ns.CraftDraft()[r.key] or 0))end
+    if not row.quantity:HasFocus()then row.quantity:SetText(tostring(math.ceil((automatic[r.key] or ns.CraftDraft()[r.key] or 0)/(r.outputMin or 1))))end
     place(row.quantity,width-90,10,52,26);place(row.maximum,width-30,10,26,26)
     for i=1,3 do
       local available=ns.CraftUnreservedSources(selections,r.key,recipes,stocks[i],recursive)
       local count=ns.CraftCapacity(r,recipes,available,recursive)
-      place(row.counts[i],width-265+(i-1)*55,14,55);row.counts[i]:SetText(count==nil and "—" or tostring(count*(r.outputMin or 1)))
+      place(row.counts[i],width-265+(i-1)*55,14,55);row.counts[i]:SetText(count==nil and "—" or tostring(count))
     end
     row:Show()
   end
@@ -249,12 +252,12 @@ function ns.ResizeCrafts(width,height)
   place(panel.scan,width-160,0,160);panel.title:SetWidth(width-170)
   place(panel.search,6,36,math.max(80,width-210));place(panel.profession,width-194,36,194)
   place(panel.recursive,0,70,200);place(panel.reset,width-90,70,90)
-  place(panel.recipesButton,0,36,100);place(panel.plan,206,70,200);place(panel.stepsButton,0,height-82,210)
+  place(panel.recipesButton,0,36,100);place(panel.plan,width-200,height-82,200);place(panel.stepsButton,0,height-82,210)
   panel.confirm.text:SetWidth(width-48)
   place(panel.source,115,43,width-115)
   place(panel.heading,4,110,math.max(100,width-330))
   for i,f in ipairs(panel.headers)do place(f,i<4 and width-295+(i-1)*55 or width-112,110,i<4 and 60 or 100)end
-  place(panel.list,0,136,width-24,math.max(60,height-200));panel.list.content:SetWidth(width-30);panel.empty:SetWidth(width-42)
+  place(panel.list,0,136,width-24,math.max(40,height-238));panel.list.content:SetWidth(width-30);panel.empty:SetWidth(width-42)
   place(panel.detailScroll,0,106,width-24,math.max(60,height-205));panel.detailScroll.content:SetWidth(width-30)
   place(panel.count,0,height-54,width)
   place(panel.withdraw,width-225,height-82,225);place(panel.message,0,height-42,width)

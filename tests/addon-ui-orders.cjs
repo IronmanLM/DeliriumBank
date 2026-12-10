@@ -823,7 +823,7 @@ local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
 DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankPrivate.preferences.bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.0.0','diagnostic enregistré au reload')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.0.1','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
 `);
 console.log('Organisation : réservations par personnage, catégories, quête prioritaire, protection du tri et diagnostic local.');
@@ -1018,6 +1018,16 @@ ns.CraftStore().recipes=book;ns.CraftStore().draft={[ammo.key]=1000,[bar.key]=2}
 local live={[1]=14,[2]=3}
 ns.CraftSources=function(scope)return{{kind='bags',label='Mes sacs',items=live}},{} end
 ns.RenderCrafts()
+local ammoRow
+for _,row in ipairs(craftPanel.list.rows)do if row.recipe and row.recipe.key==ammo.key then ammoRow=row end end
+assert(ammoRow and ammoRow.quantity:GetText()=='5','1000 balles affichent cinq lots de 200')
+ammoRow.quantity:SetText('2');ammoRow.quantity.scripts.OnEnterPressed(ammoRow.quantity)
+assert(ns.CraftDraft()[ammo.key]==400 and ns.CraftSelections()[1].batches==2,'saisie de deux lots réserve 400 balles')
+ammoRow.icon.hit.scripts.OnEnter(ammoRow.icon.hit)
+assert(GameTooltip.shown and GameTooltip.link=='item:'..ammo.itemID,'miniature recette : infobulle du produit')
+ammoRow.icon.hit.scripts.OnLeave();assert(not GameTooltip.shown,'infobulle masquée en quittant la miniature')
+ammoRow.maximum.scripts.OnClick()
+assert(ns.CraftDraft()[ammo.key]==1000 and ammoRow.quantity:GetText()=='5','maximum en lots après réservation commune')
 assert(not craftPanel.quantity and not craftPanel.maximum,'aucun contrôle global Lots / Max')
 assert(not craftPanel.previous and not craftPanel.next,'aucune pagination de recettes')
 local firstRecipe=craftPanel.list.rows[1].recipe.key
@@ -1037,6 +1047,9 @@ craftPanel.recursive.menu:Hide()
 assert(ns.NewCraftSelection(true));local batch=ns.CraftStore().job
 assert(batch.scope==2 and #batch.selections==2 and #batch.steps==4,'plan multiple par défaut sans sacs des membres')
 craftPanel.SetView('materials');assert(DeliriumBankCraftPlan:IsShown() and not DeliriumBankCraftRecipes:IsShown())
+assert(not craftPanel.plan:IsShown() and craftPanel.stepsButton:IsShown() and craftPanel.stepsButton:GetText()=='Fabriquer','composants : seulement Fabriquer pour continuer')
+craftPanel.detailScroll.rows[1].icon.hit.scripts.OnEnter(craftPanel.detailScroll.rows[1].icon.hit)
+assert(GameTooltip.link=='item:'..craftPanel.detailScroll.rows[1].icon.hit.itemID,'infobulle produit dans le récapitulatif')
 assert(ns.CurrentCraftPlan().ready and craftPanel.stepsButton.enabled,'toutes les matières réunies')
 live[1]=13;ns.RenderCrafts();assert(not craftPanel.stepsButton.enabled,'une matière manquante bloque les étapes');live[1]=14
 C_TradeSkillUI.GetRecipeRequirements=function()return{{name='Enclume',met=false}}end
@@ -1044,6 +1057,7 @@ assert(not ns.CraftStepReadiness(1),'enclume absente : grisé')
 C_TradeSkillUI.GetRecipeRequirements=function()return{}end
 assert(ns.CraftStepReadiness(1) and not ns.CraftStepReadiness(2),'ordre strict')
 craftPanel.SetView('steps')
+assert(not craftPanel.plan:IsShown() and not craftPanel.stepsButton:IsShown(),'fabrication : boutons de navigation avant masqués')
 local action=craftPanel.detailScroll.rows[1].action
 action.scripts.OnClick(action,'LeftButton',true)
 assert(action.secureClicks==1,'le gestionnaire natif sécurisé reste intact avant le traitement Délirium')
@@ -1060,6 +1074,7 @@ ns.SetCraftReplacement(false);assert(ProfessionsFrame.alpha==.8 and ProfessionsF
 ns.SetCraftReplacement(true)
 local window=DeliriumBankWindow;window:SetSize(720,540);window.applyLayout();flush()
 assert(window.crafts.width==612 and DeliriumBankCraftPlan.width>0,'petite fenêtre ajustée')
+assert(136+craftPanel.list:GetHeight()<=-craftPanel.plan.point[3],'la liste défilante réserve la place du bouton en bas')
 assert(not window.crafts.withdraw.enabled,'retrait grisé hors banque')
 window:SetSize(1100,700);window.applyLayout();flush()
 assert(DeliriumBankCraftPlan:IsShown() and not DeliriumBankCraftRecipes:IsShown(),'pages distinctes en fenêtre large')

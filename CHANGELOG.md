@@ -1,3 +1,16 @@
+# Délirium Bank 2.0.1
+
+- Les quantités à fabriquer et les trois colonnes de disponibilité sont désormais exprimées en lots : saisir 2 pour une recette à 200 balles prépare 400 balles. Le récapitulatif indique le total produit.
+- Infobulle complète de l’objet au survol des miniatures dans les recettes, le récapitulatif et les étapes.
+- Bouton Liste des composants déplacé en bas à droite, avec un espace réservé sous les recettes ; il disparaît sur les pages suivantes.
+- Étapes de fabrication renommé Fabriquer ; ce bouton disparaît sur la page de fabrication.
+- Conservation des plans et sélections existants lors de la mise à jour.
+
+Validation : tests automatisés et essais en jeu, dont sélection de deux lots de balles, récapitulatif de 400 balles, infobulles, retrait des composants et passage à la page de fabrication.
+
+Mise à jour : WowUp → Mes addons → actualiser → Mettre à jour, puis `/reload` dans WoW.
+
+
 # Délirium Bank 2.0.0
 
 ## Nouveau : Mes crafts
