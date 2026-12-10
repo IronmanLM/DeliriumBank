@@ -823,7 +823,7 @@ local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
 DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankPrivate.preferences.bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.0.2','diagnostic enregistré au reload')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.0.3','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
 `);
 console.log('Organisation : réservations par personnage, catégories, quête prioritaire, protection du tri et diagnostic local.');
@@ -1045,6 +1045,11 @@ GetProfessions=function()return 12,13 end
 GetProfessionInfo=function(index)return index==12 and 'Dépeçage' or 'Minage',nil,40,75 end
 ns.RenderCrafts();assert(craftPanel.professionLevels[2]:GetText()=='Minage (40/75)','deux récoltes acceptées')
 GetProfessions=nil;GetProfessionInfo=nil
+C_SkillInfo={GetSkillLineInfoByID=function(id)assert(id==129);return {rank=225,maxRank=300}end}
+ns.RenderCrafts();assert(craftPanel.professionLevels[5]:GetText()=='Secourisme (225/300)','Secourisme Forever absent de GetProfessions')
+C_SkillInfo.GetSkillLineInfoByID=function()return {rank=0,maxRank=0}end
+ns.RenderCrafts();assert(craftPanel.professionLevels[5]:GetText()=='Secourisme : —','aucun niveau inventé pour un métier non appris')
+C_SkillInfo=nil
 assert(craftPanel.scan:GetText()=='Actualiser les recettes','libellé du bouton actualisé')
 assert(not craftPanel.previous and not craftPanel.next,'aucune pagination de recettes')
 local firstRecipe=craftPanel.list.rows[1].recipe.key
@@ -1165,5 +1170,25 @@ for i,row in pairs(window.config.fixedRows)do
  if row.label:GetText()=='Remplacer les sacs Blizzard'then bagOption=i end
 end
 assert(craftOption and bagOption and craftOption>bagOption,'réglage métier placé sous les options de sacs')
+-- Cas signalé : un sac exige quatre rouleaux, dont deux acquis après préparation.
+local roll=recipe('modern:9001',14048,'Rouleau runique',{{id=14047,count=5}},1)
+local pouch=recipe('modern:9002',21341,'Sac runique',{{id=14048,count=4},{id=8170,count=2},{id=14341,count=1},{id=2605,count=1}},1)
+ns.CraftStore().recipes={[roll.key]=roll,[pouch.key]=pouch}
+ns.CraftStore().draft={[pouch.key]=1};ns.CraftStore().job=nil
+local clothStock={[14341]=2}
+ns.CraftSources=function()return {{kind='bags',items=clothStock}},{} end
+ns.CraftIsPending=function()return false end;ns.CraftWithdrawalPending=function()return false end
+assert(ns.NewCraftSelection(true));local clothJob=ns.CraftStore().job
+assert(clothJob.raw[14047]==20,'avant acquisition : vingt étoffes')
+clothStock[14048]=2
+local clothPlan=ns.CurrentCraftPlan()
+assert(clothJob.raw[14047]==10 and clothJob.raw[14048]==2 and clothJob.steps[1].batches==2,'deux rouleaux acquis réduisent le besoin à dix étoffes')
+clothStock[14048]=4;ns.CurrentCraftPlan()
+assert(not clothJob.raw[14047] and #clothJob.steps==1,'quatre rouleaux existants suppriment la sous-recette')
+clothStock[14048]=2;ns.CurrentCraftPlan();ns.CraftRecordBatchSuccess(clothJob,1)
+local firstStep=clothJob.steps[1];ns.CurrentCraftPlan()
+assert(clothJob.steps[1]==firstStep and firstStep.completed==1,'la mise à jour conserve une fabrication commencée')
+ns.CraftStore().job=nil
+assert(ns.NewCraftSelection(true) and ns.CraftStore().job.raw[14047]==10,'deux rouleaux présents dès la sélection : dix étoffes seulement')
 `);
 console.log('Crafts : lots, chaînes, surplus, ressources communes, cycles, sources sans doublons, relevé Forever privé, étapes manuelles et succès réels.');

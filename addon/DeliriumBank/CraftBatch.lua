@@ -60,6 +60,23 @@ local legacyPlan=ns.CurrentCraftPlan
 function ns.CurrentCraftPlan()
   local job=ns.CraftStore().job;if not job or not job.batch then return legacyPlan()end
   local sources,names,unseen=ns.CraftSources(job.scope)
+  -- Materials may have been acquired since preparation (including ready-made
+  -- intermediates). Rebuild before crafting starts instead of keeping the old
+  -- raw-material bill. Once a step has progressed, retain its execution history.
+  local started=false
+  for _,step in ipairs(job.steps)do if step.completed>0 then started=true;break end end
+  if not started and not ns.CraftIsPending() and not ns.CraftWithdrawalPending()then
+    local fresh=ns.PlanCraftSelection(job.selections,ns.CraftStore().recipes,sources,job.recursive)
+    if fresh and not next(fresh.issues)then
+      job.steps={};job.raw={};job.batches=0
+      for _,s in ipairs(fresh.steps)do
+        job.steps[#job.steps+1]={recipe=s.recipe,batches=s.batches,completed=0,root=s.root,output=s.output}
+        if s.root then job.batches=job.batches+s.batches end
+      end
+      for id,n in pairs(fresh.used)do job.raw[id]=n end
+      for id,n in pairs(fresh.missing)do job.raw[id]=(job.raw[id]or 0)+n end
+    end
+  end
   local bags=totals(ns.CraftSources(1));local available={}
   for i,s in ipairs(sources)do available[i]={label=s.label,kind=s.kind,actor=s.actor,observedAt=s.observedAt,items={}};for id,n in pairs(s.items)do available[i].items[id]=n end end
   local plan={selections=job.selections,steps={},completedSteps={},allSteps=job.steps,requirements={},withdrawals={},missing={},issues={},names=names,unseen=unseen,done=true,ready=true}

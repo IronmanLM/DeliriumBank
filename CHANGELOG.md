@@ -1,3 +1,14 @@
+# Délirium Bank 2.0.3
+
+- Les besoins en composants sont recalculés avant le premier lot fabriqué pour tenir compte des composants intermédiaires récupérés après préparation. Exemple : deux rouleaux runiques déjà disponibles sur quatre réduisent le besoin à dix étoffes, au lieu de vingt. La progression d’une fabrication commencée est conservée.
+- Correction de l’affichage du niveau de Secourisme sur Forever.
+- Nouvelle icône de Mes crafts : marteau et maillet croisés, comme dans le menu des métiers.
+
+Validation : suite de tests complète, dont acquisition partielle ou complète des rouleaux avant fabrication et conservation des étapes commencées. Icône validée en jeu par Mikael.
+
+Mise à jour : WowUp → Mes addons → Rechercher les mises à jour → Mettre à jour, puis `/reload` dans WoW.
+
+
 # Délirium Bank 2.0.2
 
 - Mes crafts affiche les métiers et leurs niveaux actuel/maximum sur trois colonnes : métiers principaux ; Cuisine et Pêche ; Secourisme.

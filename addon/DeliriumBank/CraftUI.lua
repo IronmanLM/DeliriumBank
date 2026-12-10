@@ -33,6 +33,13 @@ local function professionLevels()
       end
     end
   end
+  -- Forever keeps First Aid as skill 129, but omits it from GetProfessions.
+  if not slots[5] and C_SkillInfo and type(C_SkillInfo.GetSkillLineInfoByID)=="function"then
+    local ok,info=pcall(C_SkillInfo.GetSkillLineInfoByID,129)
+    if ok and type(info)=="table" and (tonumber(info.maxRank)or 0)>0 then
+      slots[5]="Secourisme ("..tostring(info.rank or 0).."/"..tostring(info.maxRank)..")"
+    end
+  end
   return slots
 end
 local function dropdown(label,options,choose)
