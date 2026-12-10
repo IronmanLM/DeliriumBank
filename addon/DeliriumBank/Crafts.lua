@@ -185,10 +185,14 @@ local function schedule()
   C_Timer.After(0.3,function()scheduled=nil;if opened then ns.CaptureCrafts()else refresh()end end)
 end
 local events=CreateFrame("Frame")
-for _,event in ipairs({"TRADE_SKILL_SHOW","TRADE_SKILL_CLOSE","TRADE_SKILL_LIST_UPDATE","TRADE_SKILL_DATA_SOURCE_CHANGED","CRAFT_SHOW","CRAFT_CLOSE","CRAFT_UPDATE","BAG_UPDATE_DELAYED","BANKFRAME_CLOSED","GUILDBANKBAGSLOTS_CHANGED","UNIT_SPELLCAST_SUCCEEDED","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_INTERRUPTED","PLAYER_REGEN_ENABLED"})do pcall(events.RegisterEvent,events,event)end
+for _,event in ipairs({"TRADE_SKILL_SHOW","TRADE_SKILL_CLOSE","TRADE_SKILL_LIST_UPDATE","TRADE_SKILL_DATA_SOURCE_CHANGED","NEW_RECIPE_LEARNED","LEARNED_SPELL_IN_SKILL_LINE","LEARNED_SPELL_IN_TAB","SKILL_LINES_CHANGED","CRAFT_SHOW","CRAFT_CLOSE","CRAFT_UPDATE","BAG_UPDATE_DELAYED","BANKFRAME_CLOSED","GUILDBANKBAGSLOTS_CHANGED","UNIT_SPELLCAST_SUCCEEDED","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_INTERRUPTED","PLAYER_REGEN_ENABLED"})do pcall(events.RegisterEvent,events,event)end
 events:SetScript("OnEvent",function(_,event,unit,castGUID,spell)
   if event=="TRADE_SKILL_SHOW" or event=="CRAFT_SHOW" then opened=true;mode=event=="CRAFT_SHOW" and "craft" or "trade";schedule()
   elseif event=="TRADE_SKILL_CLOSE" or event=="CRAFT_CLOSE" then opened=false;refresh()
+  elseif event=="NEW_RECIPE_LEARNED" or event=="LEARNED_SPELL_IN_SKILL_LINE" or event=="LEARNED_SPELL_IN_TAB" then
+    schedule()
+    -- Recipe details may arrive after the learning notification.
+    C_Timer.After(1,schedule);C_Timer.After(3,schedule)
   elseif event=="UNIT_SPELLCAST_SUCCEEDED" or event=="UNIT_SPELLCAST_FAILED" or event=="UNIT_SPELLCAST_INTERRUPTED" then
     if unit=="player" and pending and spell==pending.spellID and (not castGUID or not seenCasts[castGUID]) then
       if castGUID then

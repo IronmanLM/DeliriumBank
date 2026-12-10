@@ -109,7 +109,7 @@ function base:GetChecked()return self.checked end
 function base:ClearFocus()self.focus=false end
 function base:SetFocus()self.focus=true end
 function base:HasFocus()return self.focus end
-local font={};for _,name in ipairs({'SetPoint','SetWidth','SetJustifyH','SetText','GetText','SetTextColor','GetStringHeight','ClearAllPoints','Show','Hide','SetShown'})do font[name]=base[name]end
+local font={};for _,name in ipairs({'SetPoint','SetWidth','SetHeight','SetJustifyH','SetText','GetText','SetTextColor','GetStringHeight','ClearAllPoints','Show','Hide','SetShown'})do font[name]=base[name]end
 function base:CreateFontString()local f=setmetatable({shown=true},{__index=font});self.fonts=self.fonts or {};table.insert(self.fonts,f);return f end
 function base:CreateTexture()return setmetatable({shown=true},{__index=base})end
 function base:RegisterEvent(event)self.events[event]=true end
@@ -767,7 +767,7 @@ function IsControlKeyDown()return false end
 function IsAltKeyDown()return false end
 local hookCount=0
 function base:HookScript(event,fn)
- if event~='OnVerticalScroll' then hookCount=hookCount+1 end
+ if self.name and (self.name=='MainMenuBarBackpackButton' or self.name:find('^Character.*Slot$')) then hookCount=hookCount+1 end
  local original=self:GetScript(event)
  self:SetScript(event,function(...)if original then original(...)end;fn(...)end)
 end
@@ -823,7 +823,7 @@ local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
 DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankPrivate.preferences.bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.0.1','diagnostic enregistré au reload')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.0.2','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
 `);
 console.log('Organisation : réservations par personnage, catégories, quête prioritaire, protection du tri et diagnostic local.');
@@ -970,6 +970,13 @@ assert(ns.CraftStore().recipes['modern:101'].outputMin==200)
 assert(not ns.CraftStore().recipes['modern:102'],'non appris exclu')
 assert(ns.CraftStore().recipes['modern:103'].unsupported,'choix multiples signalés sans inventer une quantité')
 assert(#ns.CraftStore().recipes['modern:101'].reagents==1,'optionnel exclu')
+local oldIDs=C_TradeSkillUI.GetAllRecipeIDs
+C_TradeSkillUI.GetAllRecipeIDs=function()return{101,102,103,104,105}end
+fire('NEW_RECIPE_LEARNED',105);flush()
+assert(ns.CraftStore().recipes['modern:105'],'apprentissage met à jour le métier ouvert sans fenêtre Blizzard')
+fire('TRADE_SKILL_CLOSE');C_TradeSkillUI.GetAllRecipeIDs=oldIDs
+ns.CraftStore().recipes['modern:105']=nil
+fire('TRADE_SKILL_SHOW');flush()
 local saved=ns.CraftStore().scans['Ingénierie'].observedAt
 linked=true;clock=clock+1;assert(not ns.CaptureCrafts() and ns.CraftStore().scans['Ingénierie'].observedAt==saved,'métier lié ne remplace pas mes recettes');linked=false
 assert(ns.NewCraftJob('modern:101',2,1,true))
@@ -1029,6 +1036,16 @@ ammoRow.icon.hit.scripts.OnLeave();assert(not GameTooltip.shown,'infobulle masqu
 ammoRow.maximum.scripts.OnClick()
 assert(ns.CraftDraft()[ammo.key]==1000 and ammoRow.quantity:GetText()=='5','maximum en lots après réservation commune')
 assert(not craftPanel.quantity and not craftPanel.maximum,'aucun contrôle global Lots / Max')
+GetProfessions=function()return 11,12,nil,14,15,16 end
+GetProfessionInfo=function(index)local names={[11]='Travail du cuir',[12]='Dépeçage',[14]='Pêche',[15]='Cuisine',[16]='Secourisme'};return names[index],nil,index,75 end
+ns.RenderCrafts()
+assert(not craftPanel.count and craftPanel.professionLevels[1]:GetText()=='Travail du cuir (11/75)' and craftPanel.professionLevels[2]:GetText()=='Dépeçage (12/75)','deux métiers principaux dans la première colonne')
+assert(craftPanel.professionLevels[3]:GetText()=='Cuisine (15/75)' and craftPanel.professionLevels[4]:GetText()=='Pêche (14/75)' and craftPanel.professionLevels[5]:GetText()=='Secourisme (16/75)','métiers secondaires malgré le trou archéologie')
+GetProfessions=function()return 12,13 end
+GetProfessionInfo=function(index)return index==12 and 'Dépeçage' or 'Minage',nil,40,75 end
+ns.RenderCrafts();assert(craftPanel.professionLevels[2]:GetText()=='Minage (40/75)','deux récoltes acceptées')
+GetProfessions=nil;GetProfessionInfo=nil
+assert(craftPanel.scan:GetText()=='Actualiser les recettes','libellé du bouton actualisé')
 assert(not craftPanel.previous and not craftPanel.next,'aucune pagination de recettes')
 local firstRecipe=craftPanel.list.rows[1].recipe.key
 craftPanel.list:SetHeight(48);ns.RenderCrafts()
@@ -1040,7 +1057,15 @@ assert(craftPanel.list:GetVerticalScroll()==craftPanel.list.content:GetHeight()-
 craftPanel.list:SetVerticalScroll(0);craftPanel.list:SetHeight(210);ns.RenderCrafts()
 craftPanel.profession.scripts.OnClick(craftPanel.profession)
 assert(craftPanel.profession.menu:IsShown() and #craftPanel.profession.menu.rows>=2,'véritable choix déroulant de métier')
+local professionChoice=craftPanel.profession.menu.rows[2]
+professionChoice.scripts.PreClick(professionChoice)
+assert(professionChoice.attributes.type=='spell' and professionChoice.attributes.spell==professionChoice.value,'choisir le métier initialise sa session sans désactiver le remplacement')
 craftPanel.profession.menu:Hide()
+craftPanel.scan.scripts.PreClick(craftPanel.scan)
+assert(craftPanel.scan.attributes.type=='spell' and craftPanel.scan.attributes.spell=='Ingénierie','Actualiser initialise le métier courant')
+local scansBefore=craftPanel.scan.secureClicks or 0
+craftPanel.scan.scripts.OnClick(craftPanel.scan,'LeftButton',true)
+assert(craftPanel.scan.secureClicks==scansBefore+1,'Actualiser conserve le gestionnaire sécurisé natif')
 craftPanel.recursive.scripts.OnClick(craftPanel.recursive)
 assert(craftPanel.recursive.menu:IsShown() and #craftPanel.recursive.menu.rows==2,'choix des composants déroulant')
 craftPanel.recursive.menu:Hide()

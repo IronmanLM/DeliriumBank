@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Delirium Bank
 ## Notes: Sacs, coffres, commandes, partage sélectif de guilde et repérage des tissus.
-## Version: 2.0.1
+## Version: 2.0.2
 ## SavedVariables: DeliriumBankDB, DeliriumBankPrivate
 LocalModel.lua
 CraftModel.lua

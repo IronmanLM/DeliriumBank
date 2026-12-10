@@ -1,3 +1,14 @@
+# Délirium Bank 2.0.2
+
+- Mes crafts affiche les métiers et leurs niveaux actuel/maximum sur trois colonnes : métiers principaux ; Cuisine et Pêche ; Secourisme.
+- Le bouton **Actualiser les recettes** est déplacé sous Secourisme. Le compteur de recettes et la mention du défilement sont retirés.
+- Prise en compte de l’apprentissage de nouvelles recettes et initialisation du métier depuis le menu de Délirium, sans désactiver le remplacement de l’interface Blizzard.
+
+Validation : tests automatisés complets et vérification de la présentation et des niveaux en jeu. Sélection de Travail du cuir et présence des deux nouvelles recettes vérifiées lors des essais locaux.
+
+Mise à jour : WowUp → Mes addons → actualiser → Mettre à jour, puis `/reload` dans WoW.
+
+
 # Délirium Bank 2.0.1
 
 - Les quantités à fabriquer et les trois colonnes de disponibilité sont désormais exprimées en lots : saisir 2 pour une recette à 200 balles prépare 400 balles. Le récapitulatif indique le total produit.
