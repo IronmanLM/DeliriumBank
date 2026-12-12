@@ -30,7 +30,7 @@ fire('PLAYER_ENTERING_WORLD');flush()
 assert(DeliriumBankDB.character=='Grandgourou Skippy-EU@forever')
 assert(#DeliriumBankDB.bags.items==1 and DeliriumBankDB.bags.items[1].count==20)
 assert(DeliriumBankDB.bank==nil and DeliriumBankDB.guildApi==false)
-assert(DeliriumBankDB.addonVersion=='2.0.3' and DeliriumBankDB.diagnostics.api.GetGuildBankItemLink=='nil')
+assert(DeliriumBankDB.addonVersion=='2.1.0' and DeliriumBankDB.diagnostics.api.GetGuildBankItemLink=='nil')
 fire('BANKFRAME_OPENED');flush()
 assert(DeliriumBankDB.bank.items[1].count==30, 'conteneur banque compté deux fois')
 assert(DeliriumBankPrivate.characters[DeliriumBankAPI.PlayerKey].bank.containers[6].items[1].count==30,'cache détaillé par onglet pour le partage sélectif')
@@ -77,6 +77,10 @@ assert(DeliriumBankDB.guildTabs[1].capturedBy=='UnAutre Personnage','tout membre
 local saved=DeliriumBankDB.savedAt
 GetGuildInfo=function() return 'Autre guilde' end
 fire('PLAYER_GUILD_UPDATE');clock=clock+10;fire('PLAYER_LOGOUT')
-assert(DeliriumBankDB.savedAt==saved,'une autre guilde ne contribue pas')
+assert(DeliriumBankDB.guild=='Autre guilde' and next(DeliriumBankDB.guildTabs)==nil,'une autre guilde a son propre coffre')
+fire('GUILDBANKFRAME_OPENED');fire('GUILDBANKBAGSLOTS_CHANGED')
+assert(DeliriumBankDB.guildTabs[1].items[1].count==10,'une autre guilde peut contribuer')
+GetGuildInfo=function()return 'Délirium'end;fire('PLAYER_GUILD_UPDATE')
+assert(DeliriumBankDB.guildTabs[1].capturedBy=='UnAutre Personnage','retour à la guilde restaure son coffre')
 `);
 console.log('Addon Lua : identité, sacs, banque vide, cache, erreurs API, onglets de guilde et exclusion des autres personnages validés.');

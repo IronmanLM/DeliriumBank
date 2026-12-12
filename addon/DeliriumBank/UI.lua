@@ -222,7 +222,7 @@ showOrderMode = function(mode)
 end
 local function create()
   ui = CreateFrame("Frame","DeliriumBankWindow",UIParent,"BackdropTemplate")
-  local preferences=ns.Private().preferences or {}
+  local preferences=ns.Preferences()
   local maxW=math.max(720,math.min(1600,UIParent:GetWidth()-24))
   local maxH=math.max(540,math.min(1200,UIParent:GetHeight()-24))
   ui:SetResizable(true);ui:SetResizeBounds(720,540,maxW,maxH)
@@ -278,14 +278,14 @@ local function create()
   label(ui.summary,"Recherche",0,-5,75)
   ui.search = edit(ui.summary,88,0,360,100); ui.search:SetScript("OnTextChanged",renderSummary)
   ui.scope = "all"
-  local scopes = {"all","personal","guild"}; local scopeNames = {all="Tous les coffres",personal="Skippy + perso",guild="Guilde"}
+  local scopes = {"all","personal","guild"}; local scopeNames = {all="Tous les coffres",personal="Partages + perso",guild="Guilde"}
   local filter = button(ui.summary,scopeNames.all,470,0,190,function(self)
     local current = 1; for i,v in ipairs(scopes) do if v == ui.scope then current = i end end
     ui.scope = scopes[current%#scopes+1]; self:SetText(scopeNames[ui.scope]); renderSummary()
   end)
   ui.summaryRefresh=button(ui.summary,"Actualiser",680,0,205,renderSummary)
   ui.summaryCount = label(ui.summary,"",0,-42,880,"GameFontNormal")
-  ui.summaryLegend=label(ui.summary,"14 cases par ligne · Guilde, Skippy et banque personnelle",0,-64,880,"GameFontHighlightSmall")
+  ui.summaryLegend=label(ui.summary,"14 cases par ligne · Votre guilde, ses partages et votre banque",0,-64,880,"GameFontHighlightSmall")
   ui.summaryScroll = scroll(ui.summary,"DeliriumBankSummaryScroll",-98,327)
   ui.summaryEmpty = label(ui.summary,"",12,-115,820)
   ui.summaryHint = label(ui.summary,"",0,-440,890,"GameFontHighlightSmall")
@@ -341,7 +341,7 @@ local function create()
       ui.bagContentHeight=nil;ui:SetResizeBounds(720,410,maxW,maxH)
     elseif previous==1 then
       ui:SetResizeBounds(720,540,maxW,maxH)
-      ui:SetHeight(math.max(540,math.min(maxH,tonumber((ns.Private().preferences or {}).windowHeight) or 640)))
+      ui:SetHeight(math.max(540,math.min(maxH,tonumber(ns.Preferences().windowHeight) or 640)))
       ui.applyLayout()
     end
     ui.bags:SetShown(index==1); ui.summary:SetShown(index==2); ui.orders:SetShown(index==3);ui.config:SetShown(index==4);ui.mail:SetShown(index==5);ui.crafts:SetShown(index==6)
@@ -400,12 +400,12 @@ local function create()
   ui.savePosition=function()
     local left,top=ui:GetLeft(),ui:GetTop()
     if not left or not top then return end
-    local private=ns.Private();private.preferences=private.preferences or {}
-    private.preferences.windowPosition={x=left,y=top-UIParent:GetHeight()}
+    local private=ns.Preferences()
+    private.windowPosition={x=left,y=top-UIParent:GetHeight()}
   end
   ui.saveSize=function()
-    local private=ns.Private();private.preferences=private.preferences or {}
-    private.preferences.windowWidth=math.floor(ui:GetWidth());private.preferences.windowHeight=math.floor(ui:GetHeight())
+    local private=ns.Preferences()
+    private.windowWidth=math.floor(ui:GetWidth());private.windowHeight=math.floor(ui:GetHeight())
   end
   local grip=CreateFrame("Button","DeliriumBankResizeGrip",ui)
   grip:SetSize(22,22);grip:SetPoint("BOTTOMRIGHT",-4,4)
@@ -454,6 +454,11 @@ function ns.OpenCraftWindow()
   if not ui then create()end
   ui:Show();if ui.tab~=6 then ui.selectTab(6)else ns.RenderCrafts()end
   return true
+end
+function ns.OpenMailWindow()
+  if InCombatLockdown and InCombatLockdown()then return false end
+  if not ui then create()end
+  ui:Show();ui.selectTab(5);return true
 end
 function ns.CloseUI(userAction)
   if not ui then return true end

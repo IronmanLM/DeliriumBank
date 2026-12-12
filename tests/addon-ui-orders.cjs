@@ -30,6 +30,9 @@ function GetMoney()return mockMoney or 150889 end
 function GetServerTime() return math.floor(clock) end
 function date() return '05/12 18:00' end
 function print() end
+nativeErrorCalls={};local errorHandler=function(message,...)nativeErrorCalls[#nativeErrorCalls+1]=message;return 'native' end
+function geterrorhandler()return errorHandler end
+function seterrorhandler(handler)errorHandler=handler end
 function SendChatMessage() error('Publication de chat interdite dans ce test') end
 SlashCmdList={}; C_Timer={After=function(delay,fn) timers[#timers+1]={at=clock+delay,fn=fn} end}
 C_ChatInfo={RegisterAddonMessagePrefix=function() return true end,SendAddonMessage=function(prefix,message,channel) assert(#message<=255);outbox[#outbox+1]=message;assert(channel=='GUILD') end}
@@ -55,6 +58,8 @@ C_NewItems={IsNewItem=function(bag,slot)return newItems[bag..':'..slot] end,Remo
 local base={}
 for _,name in ipairs({'SetPoint','ClearAllPoints','SetFrameStrata','SetClampedToScreen','SetBackdrop','SetBackdropColor','SetBackdropBorderColor','EnableMouse','SetMovable','RegisterForDrag','StartMoving','StopMovingOrSizing','SetHighlightTexture','SetJustifyH','SetTextColor','SetAutoFocus','SetMaxLetters','SetNumeric','SetFontObject','SetTexCoord','SetResizable','SetResizeBounds','StartSizing','SetNormalTexture','SetPushedTexture','SetColorTexture','RegisterForClicks','SetAtlas','SetBlendMode'}) do base[name]=function()end end
 function base:SetTexture(value)self.texture=value end
+function base:SetMultiLine(value)self.multiline=value end
+function base:HighlightText()self.selected=true end
 function base:SetPoint(point,a,b,c,d)self.point={point,a,b,c,d}end
 function base:SetAttribute(name,value)self.attributes=self.attributes or {};self.attributes[name]=value end
 function base:ClearBindings()for key,value in pairs(overrides)do if value.owner==self then overrides[key]=nil end end end
@@ -174,13 +179,38 @@ GameTooltip.HookScript=function(self,event,fn)self.hooks=self.hooks or {};self.h
 local clearTooltip=GameTooltip.ClearLines
 GameTooltip.ClearLines=function(self)clearTooltip(self);self.values={};if self.hooks and self.hooks.OnTooltipCleared then self.hooks.OnTooltipCleared(self)end end
 `);
-  for(const file of ['LocalModel.lua','CraftModel.lua','Settings.lua','DeliriumBank.lua','Orders.lua','Bags.lua','Sharing.lua','ClothData.lua','SkinningData.lua','Cloth.lua','Mail.lua','Crafts.lua','CraftWithdraw.lua','CraftBatch.lua','CraftUI.lua','UI.lua','Minimap.lua'])run(fs.readFileSync('addon/DeliriumBank/'+file,'utf8'));
+  for(const file of ['LocalModel.lua','CraftModel.lua','Settings.lua','DeliriumBank.lua','BugReport.lua','Orders.lua','Bags.lua','Sharing.lua','ClothData.lua','SkinningData.lua','Cloth.lua','PetLearning.lua','MailActions.lua','MailRules.lua','MailRulesUI.lua','MailWorkspace.lua','Mail.lua','Crafts.lua','CraftWithdraw.lua','CraftBatch.lua','CraftUI.lua','UI.lua','Minimap.lua'])run(fs.readFileSync('addon/DeliriumBank/'+file,'utf8'));
   run(`fire('PLAYER_ENTERING_WORLD');flush()`);
   const initial=result('table.concat(outbox,"\\n")');run('outbox={}');
   const initialMessages=initial?initial.split('\n'):[];
   return{run,result,initialMessages,messages:()=>{const text=result('table.concat(outbox,"\\n")');run('outbox={}');return text?text.split('\n'):[];},receiveInventory:(messages,sender)=>{for(const message of messages)run(`DeliriumBankAPI.ReceiveInventory('DELIBANK_INV1',${JSON.stringify(message)},'GUILD',${JSON.stringify(sender)})`);},receive:(messages,sender)=>{for(const message of messages)run(`DeliriumBankAPI.ReceiveOrders('DELIBANK_ORD1',${JSON.stringify(message)},'GUILD',${JSON.stringify(sender)})`);}};
 }
 const alice=client('Grandgourou Skippy');
+const profiles=client('Profils Test');
+profiles.run(`
+local ns=DeliriumBankAPI;local p=ns.Private()
+p.preferences={replaceBags=false,replaceCrafts=false,clothIcons=true,clothMinimum=30,windowPosition={x=120,y=-90},minimapAngle=42}
+p.preferenceDefaults=nil;p.characterPreferences=nil
+local initial=ns.PlayerKey;local key=ns.PreferenceKey()
+local a=ns.Preferences();assert(a.replaceBags==false and a.clothIcons and a.clothMinimum==30 and a.windowPosition.x==120,'ancien réglage migré')
+a.replaceBags=true;a.clothMinimum=75;a.windowPosition.x=999;a.replaceMail=true
+assert(p.preferences.clothMinimum==30 and p.preferenceDefaults.windowPosition.x==120,'migration copie profondément et fige les réglages initiaux')
+ns.PlayerKey='Deuxième personnage-EU@forever'
+local b=ns.Preferences();assert(b~=a and b.replaceBags==false and b.clothMinimum==30 and b.windowPosition.x==120 and not b.replaceMail,'un personnage découvert plus tard hérite des anciens réglages, pas des modifications du premier')
+b.replaceCrafts=true;b.clothIcons=false;b.bagMode='separate';b.skinningMinimum=65;b.keepOpenInCombat=true
+ns.PlayerKey=initial;assert(ns.Preferences()==a and not a.replaceCrafts and a.clothIcons and a.bagMode==nil and not a.keepOpenInCombat,'retour au premier personnage restaure son profil')
+ns.SetClothMinimum(25);assert(a.clothMinimum==25 and b.clothMinimum==30,'les fonctions des options utilisent le profil courant')
+local oldRealm=GetRealmName;GetRealmName=function()return 'Autre royaume'end
+assert(ns.PreferenceKey()~=key and ns.Preferences()~=a,'personnages homonymes de royaumes différents séparés');GetRealmName=oldRealm
+local saved=DeliriumBankPrivate;local savedKey=ns.PlayerKey
+ns.PlayerKey=nil;local oldName=UnitName;UnitName=function()return nil end
+DeliriumBankPrivate={preferences={clothMinimum=15}}
+ns.Preferences().clothMinimum=99
+assert(not DeliriumBankPrivate.characterPreferences and not DeliriumBankPrivate.preferenceDefaults,'identité absente ne crée ni profil temporaire persistant ni migration prématurée')
+DeliriumBankPrivate=saved;ns.PlayerKey=savedKey;UnitName=oldName
+local before=ns.PreferenceKey();ns.PlayerKey=nil;assert(ns.PreferenceKey()==before,'identité avant PLAYER_ENTERING_WORLD cohérente');ns.PlayerKey=savedKey
+`);
+console.log('Configuration : migration des anciens réglages, copie profonde, profils par personnage/royaume et absence d’identité validées.');
 alice.run(`
 local private=DeliriumBankPrivate;local shared=DeliriumBankDB;local seen=shared.bags.observedAt
 SlashCmdList.DELIRIUMBANK('');assert(DeliriumBankWindow:IsShown());flush();assert(#outbox==0,'le résumé ne publie rien')
@@ -198,8 +228,8 @@ assert(not DeliriumLiveBag0Slot1.NewItemTexture.shown and not DeliriumLiveBag0Sl
 assert(DeliriumLiveBag0Slot1.scripts.OnEnter==nativeEnter,'survol natif conservé')
 local original=DeliriumLiveBag1Slot1
 assert(DeliriumLiveBag0Slot1.width==36 and DeliriumLiveBag1Slot1.point[2]==84,'cases compactes et continuité entre sacs')
-DeliriumBankAPI.SetBagMode('separate');assert(private.preferences.bagMode=='separate' and DeliriumLiveBag1Slot1.point[2]==4)
-DeliriumBankAPI.SetBagMode('combined');assert(private.preferences.bagMode=='combined' and DeliriumLiveBag1Slot1==original,'identité native préservée')
+DeliriumBankAPI.SetBagMode('separate');assert(DeliriumBankAPI.Preferences().bagMode=='separate' and DeliriumLiveBag1Slot1.point[2]==4)
+DeliriumBankAPI.SetBagMode('combined');assert(DeliriumBankAPI.Preferences().bagMode=='combined' and DeliriumLiveBag1Slot1==original,'identité native préservée')
 local syntheticBags={bags={{name='Normal',capacity=1,free=1,slots={{bag=0,slot=1}}},{name='Autre',capacity=1,free=1,slots={{bag=1,slot=1}}},{name='Réactifs',reagent=true,capacity=1,free=1,slots={{bag=5,slot=1}}}}}
 local combined=DeliriumBankAPI.BagLayout(syntheticBags,'combined');local separate=DeliriumBankAPI.BagLayout(syntheticBags,'separate')
 assert(combined.cells[3].x==424 and combined.cells[3].y==42,'composants à droite dès la première ligne')
@@ -239,7 +269,7 @@ for _,size in ipairs({{720,540},{1600,1200},{820,640}})do
  DeliriumBankWindow:SetSize(size[1],size[2]);DeliriumBankWindow.scripts.OnSizeChanged();flush()
  assert(DeliriumBankLiveBagsScroll.width==size[1]-132 and DeliriumBankLiveBagsScroll.height==size[2]-96,'vue redimensionnée')
  DeliriumBankResizeGrip.scripts.OnMouseDown(nil,'LeftButton');DeliriumBankResizeGrip.scripts.OnMouseUp()
- assert(private.preferences.windowWidth==size[1] and private.preferences.windowHeight==size[2],'dimensions mémorisées')
+ assert(DeliriumBankAPI.Preferences().windowWidth==size[1] and DeliriumBankAPI.Preferences().windowHeight==size[2],'dimensions mémorisées')
 end
 assert(#outbox==sent,'redimensionner ne publie rien')
 assert(not DeliriumBankWindow.header and not DeliriumBankWindow.title and DeliriumBankLiveBagsScroll.point[5]==-58,'sans bandeau de titre')
@@ -252,15 +282,15 @@ mockCombat=false
 DeliriumBankPrivate.characters[DeliriumBankAPI.PlayerKey].bank={observedAt=clock,items={{id=2318,count=7,name='Cuir léger',bound=false}}}
 SlashCmdList.DELIRIUMBANK('coffres')
 assert(shared.bags.observedAt==seen,'ouvrir la fenêtre ne rafraîchit pas artificiellement les relevés')
-local summary=DeliriumBankAPI.Summary(private,shared,'cuir','all');assert(summary.references==1 and summary.units==14,'pas de doublon cache privé/public')
-assert(summary.sources[#summary.sources].label=='Skippy · Banque + sacs','sacs et banque de Skippy réunis')
+local summary=DeliriumBankAPI.Summary(private,shared,'cuir','all');assert(summary.references==1 and summary.units==7,'les anciens sacs publics ne sont plus ajoutés')
+assert(summary.sources[#summary.sources].heading=='Banque personnelle','banque du personnage courant')
 local layout=DeliriumBankAPI.IconLayout(summary,true)
-assert(#layout.groups==2 and #layout.cells==1 and layout.cells[1].item.count==14)
+assert(#layout.groups==2 and #layout.cells==1 and layout.cells[1].item.count==7)
 assert(DeliriumBankSummaryScroll.rows[1].icon.texture==134400,'icône de l’objet affichée')
-assert(DeliriumBankSummaryScroll.rows[1].quantity:GetText()=='14','quantité superposée à l’icône')
+assert(DeliriumBankSummaryScroll.rows[1].quantity:GetText()=='7','quantité superposée à l’icône')
 local cell=DeliriumBankSummaryScroll.rows[1]
 cell.scripts.OnEnter(cell)
-assert(GameTooltip.shown and GameTooltip.link=='item:2318' and GameTooltip.values['Quantité cumulée']=='14','infobulle objet et quantité')
+assert(GameTooltip.shown and GameTooltip.link=='item:2318' and GameTooltip.values['Quantité cumulée']=='7','infobulle objet et quantité')
 assert(GameTooltip.values['Dernier relevé']~=nil,'date du cache dans l’infobulle')
 cell.scripts.OnLeave();assert(not GameTooltip.shown,'infobulle masquée en quittant la case')
 local synthetic={rows={},sources={{label='Coffre',section={observedAt=clock}},{label='Inconnu'}}}
@@ -270,25 +300,29 @@ assert(grid.cells[14].x+36<=582 and grid.cells[15].x==4 and grid.cells[15].y>gri
 assert(#grid.groups==2 and grid.groups[2].missing,'coffre non relevé signalé')
 assert(grid.groups[2].y>grid.cells[15].y+36,'les sections ne se chevauchent pas')
 local oldKey=DeliriumBankAPI.PlayerKey;DeliriumBankAPI.PlayerKey='Joueur-EU@forever'
+local oldName=DeliriumBankAPI.PlayerName;DeliriumBankAPI.PlayerName='Joueur'
 local section=function(count)return {observedAt=clock,items={{id=2318,name='Cuir léger',count=count,bound=false}}}end
 local cache={characters={['Grandgourou Skippy-EU@forever']={bank=section(10),bags=section(4)},['Joueur-EU@forever']={name='Mon personnage',bank=section(3)}}}
+cache.guildShares={['Délirium']={skippy={actor='Grandgourou Skippy',sections={[0]=section(4),[6]=section(10)}}}}
 local sharedFixture={character='Grandgourou Skippy-EU@forever',guild='Délirium',bank=section(10),bags=section(4),guildTabs={[2]=section(2),[1]=section(1)}}
 for _,part in ipairs({'bank','bags'})do
  table.insert(cache.characters['Grandgourou Skippy-EU@forever'][part].items,{id=6948,name='Pierre de foyer',count=1,bound=false})
  table.insert(cache.characters['Grandgourou Skippy-EU@forever'][part].items,{id=999,name='Équipement lié',count=1,bound=true})
 end
 local bankView=DeliriumBankAPI.Summary(cache,sharedFixture,'','all')
-assert(#bankView.sources==4 and bankView.sources[1].label:find('Onglet 1') and bankView.sources[2].label:find('Onglet 2'),'ordre numérique des onglets de guilde')
-assert(bankView.sources[3].heading=='Grandgourou Skippy' and bankView.sources[4].heading=='Banque personnelle','guilde puis Skippy puis banque personnelle')
+assert(#bankView.sources==5 and bankView.sources[1].label:find('Onglet 1') and bankView.sources[2].label:find('Onglet 2'),'ordre numérique des onglets de guilde')
+assert(bankView.sources[3].heading=='Partages des membres · Délirium' and bankView.sources[5].heading=='Banque personnelle','guilde puis membres puis banque personnelle')
 for _,row in ipairs(bankView.rows)do assert(row.id~=6948 and row.id~=999,'pierre de foyer et objets liés exclus de Skippy')end
 assert(bankView.units==20,'fusion privée/publique sans doublon : 1+2+14+3')
-local personalView=DeliriumBankAPI.Summary(cache,sharedFixture,'','personal');assert(personalView.units==17 and #personalView.sources==2)
+local personalView=DeliriumBankAPI.Summary(cache,sharedFixture,'','personal');assert(personalView.units==17 and #personalView.sources==3)
 local guildView=DeliriumBankAPI.Summary(cache,sharedFixture,'','guild');assert(guildView.units==3 and #guildView.sources==2)
 cache.characters['Grandgourou Skippy-EU@forever'].bank=nil;sharedFixture.bank=nil
-local partial=DeliriumBankAPI.Summary(cache,sharedFixture,'','personal');assert(partial.missing==1 and partial.units==7,'relevé incomplet conserve les sacs et signale la banque manquante')
+cache.guildShares['Délirium'].skippy.sections[6]=nil
+local partial=DeliriumBankAPI.Summary(cache,sharedFixture,'','personal');assert(partial.missing==0 and partial.units==7,'seuls les emplacements explicitement partagés sont ajoutés')
 table.insert(cache.characters['Joueur-EU@forever'].bank.items,{id=999,name='Équipement lié',count=1,bound=true})
 local own=DeliriumBankAPI.Summary(cache,sharedFixture,'','personal');assert(own.units==8,'la banque personnelle conserve ses objets liés')
 DeliriumBankAPI.PlayerKey=oldKey
+DeliriumBankAPI.PlayerName=oldName
 assert(DeliriumBankAPI.AddLine({items={}},'Cuir léger',0)==nil)
 local draft={items={{name='Sac en cuir',count=2}},note='Pour les rerolls'}
 assert(DeliriumBankAPI.SaveDraft(DeliriumBankAPI.PlayerKey,draft));assert(#outbox==0,'enregistrer un brouillon reste privé')
@@ -308,18 +342,18 @@ for _,row in ipairs(frames)do
  assert(not (row.label and row.label:GetText():find('^|cffffd36bPartage interne aux addons')),'paragraphes retirés')
 end
 assert(clothRow and clothRow.parent~=DeliriumBankConfigScroll.content,'réglage tissu fixé au-dessus du défilement')
-toggle('Icônes de tissu sur les ennemis');assert(DeliriumBankPrivate.preferences.clothIcons and clothRow.toggle:GetText()=='Activées','vrai bouton active et indique son état')
-clothRow.scripts.OnClick(clothRow);assert(not DeliriumBankPrivate.preferences.clothIcons and clothRow.toggle:GetText()=='Désactivées','toute la ligne permet aussi de désactiver')
+toggle('Icônes de tissu sur les ennemis');assert(DeliriumBankAPI.Preferences().clothIcons and clothRow.toggle:GetText()=='Activées','vrai bouton active et indique son état')
+clothRow.scripts.OnClick(clothRow);assert(not DeliriumBankAPI.Preferences().clothIcons and clothRow.toggle:GetText()=='Désactivées','toute la ligne permet aussi de désactiver')
 clothRow.help.scripts.OnEnter(clothRow.help);assert(GameTooltip.lines[2]:find('ForeverDB'),'informations en infobulle seulement');clothRow.help.scripts.OnLeave()
 local minimumRow
 for _,row in ipairs(frames)do if row.label and row.label:GetText()=='Taux minimum de tissu (%)' and row:IsShown() then minimumRow=row end end
 assert(minimumRow and minimumRow.input:GetText()=='0','seuil par défaut à zéro')
-minimumRow.input:SetText('30');minimumRow.input.scripts.OnEnterPressed(minimumRow.input);assert(DeliriumBankPrivate.preferences.clothMinimum==30,'saisie du seuil avec Entrée')
-minimumRow.input:SetText('101');minimumRow.toggle.scripts.OnClick(minimumRow.toggle);assert(DeliriumBankPrivate.preferences.clothMinimum==30 and minimumRow.input:GetText()=='30','valeur hors limite refusée et ancien seuil conservé')
+minimumRow.input:SetText('30');minimumRow.input.scripts.OnEnterPressed(minimumRow.input);assert(DeliriumBankAPI.Preferences().clothMinimum==30,'saisie du seuil avec Entrée')
+minimumRow.input:SetText('101');minimumRow.toggle.scripts.OnClick(minimumRow.toggle);assert(DeliriumBankAPI.Preferences().clothMinimum==30 and minimumRow.input:GetText()=='30','valeur hors limite refusée et ancien seuil conservé')
 assert(DeliriumBankAPI.SetClothMinimum('30,5') and DeliriumBankAPI.ClothMinimum()==30.5,'décimale française acceptée')
 assert(not DeliriumBankAPI.SetClothMinimum('-1') and not DeliriumBankAPI.SetClothMinimum('texte'),'valeurs invalides refusées')
 assert(#outbox==0,'réglage tissu sans publication d’inventaire')
-toggle('Présentation des sacs');assert(DeliriumBankPrivate.preferences.bagMode=='separate')
+toggle('Présentation des sacs');assert(DeliriumBankAPI.Preferences().bagMode=='separate')
 toggle('Remplacer les sacs Blizzard');assert(not overrides.B);toggle('Remplacer les sacs Blizzard');assert(overrides.B)
 local prefs=DeliriumBankAPI.SharingPrefs()
 local character=DeliriumBankPrivate.characters[DeliriumBankAPI.PlayerKey]
@@ -336,6 +370,24 @@ local record=DeliriumBankPrivate.guildShares['Délirium']['membre partage']
 assert(record and record.sections[0] and record.sections[6] and not record.sections[1],'partage reçu et filtré')
 assert(record.sections[6].items[1].name=='Étoffe | test' and record.sections[6].items[1].bound==false,'transport Unicode et délimiteurs')
 local summary=DeliriumBankAPI.Summary(DeliriumBankPrivate,DeliriumBankDB,'Étoffe','all');assert(summary.units==5,'partage visible dans Banques')
+guildName='Autre guilde';fire('PLAYER_GUILD_UPDATE')
+assert(DeliriumBankAPI.Summary(DeliriumBankPrivate,DeliriumBankDB,'Étoffe','all').units==0,'changement de guilde masque les anciens partages')
+for _,source in ipairs(DeliriumBankAPI.CraftSources(3))do assert(source.actor~='Membre Partage','anciens sacs exclus du calcul des crafts')end
+assert(next(DeliriumBankAPI.GuildShareStore())==nil,'stock de la nouvelle guilde indépendant')
+guildName=nil;fire('PLAYER_GUILD_UPDATE')
+assert(DeliriumBankAPI.Summary(DeliriumBankPrivate,DeliriumBankDB,'Étoffe','all').units==0,'sans guilde aucun partage visible')
+guildName='Délirium';fire('PLAYER_GUILD_UPDATE')
+assert(DeliriumBankAPI.Summary(DeliriumBankPrivate,DeliriumBankDB,'Étoffe','all').units==5,'retour à la guilde retrouve son cache')
+GetRealmName=function()return 'Autre royaume'end
+assert(next(DeliriumBankAPI.GuildShareStore())==nil,'guildes homonymes sur des royaumes différents isolées')
+assert(DeliriumBankAPI.Summary(DeliriumBankPrivate,DeliriumBankDB,'Étoffe','all').units==0,'pas de partage importé depuis un royaume différent')
+GetRealmName=function()return ''end
+GetNumGuildMembers=function()return 1 end
+GetGuildRosterInfo=function()return 'Autre membre'end
+assert(DeliriumBankAPI.Summary(DeliriumBankPrivate,DeliriumBankDB,'Étoffe','all').units==0,'un ancien membre ne figure plus dans le résumé')
+GetGuildRosterInfo=function()return 'Membre Partage'end
+assert(DeliriumBankAPI.Summary(DeliriumBankPrivate,DeliriumBankDB,'Étoffe','all').units==5,'membre actuel visible')
+GetNumGuildMembers=nil;GetGuildRosterInfo=nil
 `);
 const spoofPeer=client('Lecteur Usurpation');spoofPeer.receiveInventory(sharedMessages,'Faux Membre');assert.equal(spoofPeer.result("DeliriumBankPrivate.guildShares and next(DeliriumBankPrivate.guildShares['Délirium']) or 'vide'"),'vide');
 sharing.run('DeliriumBankAPI.SharingPrefs().enabled=false;DeliriumBankAPI.ConfigChanged();flush()');
@@ -373,7 +425,9 @@ firstMember.receiveInventory(lateMember.messages(),'Seconde Membre');
 firstMember.run("assert(DeliriumBankPrivate.guildShares['Délirium']['seconde membre'].sections[0].items[1].count==7,'partage réciproque sans clic Synchroniser')");
 const legacy=client('Grandgourou Skippy');
 legacy.run(`
-local prefs=DeliriumBankAPI.SharingPrefs();assert(prefs.enabled and prefs.containers[0] and prefs.containers[6],'partage Skippy existant préservé')
+local prefs=DeliriumBankAPI.SharingPrefs();assert(not prefs.enabled,'aucun partage spécial Skippy par défaut')
+prefs.enabled=true;for id=0,14 do prefs.containers[id]=true end
+assert(DeliriumBankAPI.SharingPrefs()==prefs,'choix de partage existants préservés')
 local bank={observedAt=GetServerTime()-100,items={{id=2318,name='Cuir',count=4,bound=false}}}
 DeliriumBankPrivate.characters[DeliriumBankAPI.PlayerKey].bank=bank
 DeliriumBankAPI.RefreshSharing(true);assert(DeliriumBankDB.bank.items[1].count==4,'ancien cache complet conservé avant première visite')
@@ -387,7 +441,7 @@ mockUnits={nameplate1={guid='Creature-0-1-2-3-38-000001',hostile=true}}
 local plate=CreateFrame('Frame',nil,UIParent);plate.UnitFrame={name=plate:CreateFontString()};plate.namePlateUnitToken='nameplate1'
 C_NamePlate={GetNamePlateForUnit=function(unit)if unit=='nameplate1'then return plate end end,GetNamePlates=function()return {plate}end}
 fire('NAME_PLATE_UNIT_ADDED','nameplate1');assert(not plate.deliriumCloth,'icônes désactivées par défaut')
-DeliriumBankPrivate.preferences=DeliriumBankPrivate.preferences or {};DeliriumBankPrivate.preferences.clothIcons=true
+DeliriumBankAPI.Preferences().clothIcons=true
 C_Item.GetItemIconByID=function(id)return id+10000 end
 local cv='0';C_CVar={GetCVar=function()return cv end,SetCVar=function(_,value)cv=value end}
 local state,hidden=DeliriumBankAPI.ClothStatus();assert(hidden and state:find('masquées'),'activation distincte des barres masquées')
@@ -403,9 +457,9 @@ mockUnits.nameplate1.guid='Creature-0-1-2-3-99999999-000001';fire('NAME_PLATE_UN
 mockUnits.nameplate1.guid='Creature-0-1-2-3-38-000001';mockUnits.nameplate1.hostile=false;fire('UNIT_FACTION','nameplate1');assert(not plate.deliriumCloth[1].shown,'PNJ amical exclu')
 mockUnits.nameplate1.hostile=true;mockUnits.nameplate1.dead=true;fire('UNIT_FLAGS','nameplate1');assert(not plate.deliriumCloth[1].shown,'PNJ mort exclu')
 mockUnits.nameplate1.dead=false;fire('NAME_PLATE_UNIT_ADDED','nameplate1');assert(plate.deliriumCloth[1].shown)
-DeliriumBankPrivate.preferences.clothIcons=false;DeliriumBankAPI.RefreshClothIcons();assert(not plate.deliriumCloth[1].shown,'désactivation immédiate')
+DeliriumBankAPI.Preferences().clothIcons=false;DeliriumBankAPI.RefreshClothIcons();assert(not plate.deliriumCloth[1].shown,'désactivation immédiate')
 fire('NAME_PLATE_UNIT_REMOVED','nameplate1')
-DeliriumBankPrivate.preferences.clothIcons=true
+DeliriumBankAPI.Preferences().clothIcons=true
 mockUnits.nameplate1.guid='Creature-0-1-2-3-3-000001';GameTooltip.unit='nameplate1';GameTooltip:ClearLines();GameTooltip:Show()
 GameTooltip:AddLine('Nom et niveau de l’ennemi');GameTooltip:AddDoubleLine('Réputation','Hostile')
 DeliriumBankAPI.SetClothMinimum(30)
@@ -430,11 +484,11 @@ GameTooltip:ClearLines();assert(not details.shown,'bloc masqué au changement du
 GameTooltip:AddLine('Nom et niveau de l’ennemi');GameTooltip:AddLine('Progression de quête ajoutée par un autre addon');clothTooltipCallback(GameTooltip,{dataInstanceID=1});flush();assert(details.shown and #GameTooltip.lines==2,'bloc réaffiché sans toucher au nouveau contenu natif')
 assert(DeliriumBankAPI.ClothDropRate(0)=='Taux inconnu' and DeliriumBankAPI.ClothDropRate(1)=='0,01 %','zéro signifie taux inconnu, sans arrondir les taux rares à zéro')
 GameTooltip:ClearLines();mockUnits.nameplate1.hostile=false;clothTooltipCallback(GameTooltip,{});flush();assert(#GameTooltip.lines==0,'alliés exclus des taux de tissu')
-mockUnits.nameplate1.hostile=true;DeliriumBankPrivate.preferences.clothIcons=false;clothTooltipCallback(GameTooltip,{});flush();assert(#GameTooltip.lines==0,'option désactivée respecte aussi les infobulles')
-DeliriumBankPrivate.preferences.clothIcons=true;GameTooltip:ClearLines();clothTooltipCallback(GameTooltip,{dataInstanceID=2});GameTooltip:Hide();flush();assert(#GameTooltip.lines==0,'un ajout en attente ne réaffiche pas une infobulle fermée')
+mockUnits.nameplate1.hostile=true;DeliriumBankAPI.Preferences().clothIcons=false;clothTooltipCallback(GameTooltip,{});flush();assert(#GameTooltip.lines==0,'option désactivée respecte aussi les infobulles')
+DeliriumBankAPI.Preferences().clothIcons=true;GameTooltip:ClearLines();clothTooltipCallback(GameTooltip,{dataInstanceID=2});GameTooltip:Hide();flush();assert(#GameTooltip.lines==0,'un ajout en attente ne réaffiche pas une infobulle fermée')
 GameTooltip:Show();clothTooltipCallback(GameTooltip,{dataInstanceID=3});mockUnits.nameplate1.guid='Creature-0-1-2-3-38-000001';flush();assert(#GameTooltip.lines==0,'aucun ajout différé sur une autre cible')
 C_NamePlate.GetNamePlates=function()error('Erreur simulée de plaque')end
-DeliriumBankAPI.SetClothIcons(true);assert(DeliriumBankPrivate.preferences.clothIcons and DeliriumBankAPI.ClothError,'une erreur de plaque ne bloque pas le bouton et reste disponible en infobulle')
+DeliriumBankAPI.SetClothIcons(true);assert(DeliriumBankAPI.Preferences().clothIcons and DeliriumBankAPI.ClothError,'une erreur de plaque ne bloque pas le bouton et reste disponible en infobulle')
 `);
 const keyboard=client('Raccourci Délirium');
 keyboard.run(`
@@ -451,9 +505,9 @@ mockCombat=true;fire('PLAYER_REGEN_DISABLED');assert(not overrides.B,'le pilote 
 press('B');flush();assert(nativeOpen and not DeliriumBankAPI.IsBagWindowShown(),'B natif en combat')
 mockCombat=false;fire('PLAYER_REGEN_ENABLED');assert(overrides.B,'raccourci restauré après combat')
 press('B');flush();assert(not nativeOpen and DeliriumBankAPI.IsBagWindowShown())
-DeliriumBankPrivate.preferences=DeliriumBankPrivate.preferences or {};DeliriumBankPrivate.preferences.replaceBags=false
+DeliriumBankAPI.Preferences().replaceBags=false
 DeliriumBankAPI.UpdateBagBindings();assert(not overrides.B,'désactivation rend le raccourci original')
-DeliriumBankPrivate.preferences.replaceBags=true;bindings.TOGGLEBACKPACK={'V'};fire('UPDATE_BINDINGS')
+DeliriumBankAPI.Preferences().replaceBags=true;bindings.TOGGLEBACKPACK={'V'};fire('UPDATE_BINDINGS')
 assert(not overrides.B and overrides.V,'une modification utilisateur est respectée')
 assert(bindings.OPENALLBAGS[1]=='SHIFT-B','aucun raccourci enregistré modifié')
 `);
@@ -512,13 +566,174 @@ assert(DeliriumBankMailScroll.rows[1].sender:GetText()=='Dernier membre' and Del
 assert(DeliriumBankPrivate.characters[DeliriumBankAPI.PlayerKey].mail.observedAt==stamp,'les mêmes en-têtes locaux ne deviennent pas un nouveau relevé')
 assert(DeliriumBankDB.mail==nil and #outbox==before,'courrier jamais publié à la guilde ou au bot')
 `);
+const activeMail=client('Expéditeur Test');
+activeMail.run(`
+local d=DeliriumBankAPI.MailDraft();d.recipient='Destinataire Test';d.subject='Essai';d.body='Texte de test';d.amount='1,2345'
+assert(DeliriumBankAPI.MailCopper('1,2345')==12345 and not DeliriumBankAPI.MailCopper('-1') and not DeliriumBankAPI.MailCopper('1.23456'))
+local coins=DeliriumBankAPI.MailMoneyFields()
+assert(coins.gold=='1'and coins.silver=='23'and coins.copper=='45','ancien montant converti sans perte en trois champs')
+assert(DeliriumBankAPI.SetMailMoneyFields('2','3','4')==20304 and DeliriumBankAPI.MailCopper(d.amount)==20304,'trois unités converties exactement en cuivre')
+assert(DeliriumBankAPI.MailCurrency('','0','')==0 and DeliriumBankAPI.MailCurrency('0','99','99')==9999)
+assert(not DeliriumBankAPI.MailCurrency('1','100','0')and not DeliriumBankAPI.MailCurrency('1','0','100')and not DeliriumBankAPI.MailCurrency('-1','0','0')and not DeliriumBankAPI.MailCurrency('1.5','0','0'),'argent et cuivre bornés, pas de valeur négative ou décimale')
+DeliriumBankAPI.SetMailMoneyFields('1','100','0');assert(d.amount=='invalide'and DeliriumBankAPI.MailMoneyFields().silver=='100','une saisie invalide n’est pas transformée silencieusement en un montant différent')
+d.amount='1,2345'
+assert(not DeliriumBankAPI.MailReview(),'aucun envoi hors boîte')
+mailIsOpen=true;mockMailRows={{sender='A',subject='Lettre A',money=100,attachments=0},{sender='B',subject='Lettre B',money=200,attachments=0},{sender='C',subject='CR',cod=500,attachments=1}}
+mailPlayerReading=true
+GetInboxText=function(index)mockMailRows[index].read=true;return 'Contenu '..index end
+GetInboxItem=function()end
+GetSendMailItem=function(slot)if slot==1 and mockAttachment then return 'Cuir',2318,134400,7 end end
+GetSendMailItemLink=function(slot)if slot==1 and mockAttachment then return 'item:2318' end end
+GetSendMailPrice=function()return 30 end
+GetSendMailMoney=function()return nativeMoney or 0 end
+GetSendMailCOD=function()return nativeCOD or 0 end
+SetSendMailMoney=function(value)nativeMoney=value end;SetSendMailCOD=function(value)nativeCOD=value end
+SendMail=function(recipient,subject,body)sent={recipient=recipient,subject=subject,body=body,money=nativeMoney,cod=nativeCOD}end
+ClickSendMailItemButton=function(slot,remove)attached={slot=slot,remove=remove}end
+CursorHasItem=function()return cursorItem==true end
+fire('MAIL_SHOW');assert(not DeliriumBankAPI.MailReview(),'attendre le chargement serveur')
+fire('MAIL_INBOX_UPDATE');flush()
+local review=assert(DeliriumBankAPI.MailReview());assert(not sent and review.amount==12345 and review.price==30,'prévisualiser ne transmet rien')
+d.recipient='Autre';assert(not DeliriumBankAPI.MailSend(review),'destinataire modifié exige une nouvelle vérification');d.recipient='Destinataire Test'
+mockAttachment=true;assert(not DeliriumBankAPI.MailSend(review),'pièces jointes modifiées invalident le récapitulatif')
+review=assert(DeliriumBankAPI.MailReview());assert(DeliriumBankAPI.MailSend(review))
+assert(sent.money==12345 and sent.cod==0 and sent.recipient=='Destinataire Test','montant et destinataire exacts')
+assert(not DeliriumBankAPI.MailSend(review),'aucun double envoi tant que le serveur ne répond pas')
+fire('MAIL_FAILED');assert(d.body=='Texte de test' and d.amount=='1,2345','échec conserve le brouillon')
+d.cod=true;d.amount='5';review=assert(DeliriumBankAPI.MailReview());assert(DeliriumBankAPI.MailSend(review));assert(sent.cod==50000 and sent.money==0,'CR distinct de l’argent joint')
+fire('MAIL_SEND_SUCCESS');assert(d.amount=='0' and d.body=='' and DeliriumBankAPI.MailContacts('Récents')[1]=='Destinataire Test','succès seul enregistre le destinataire et nettoie le brouillon')
+TSM_API={IsUIVisible=function(kind)assert(kind=='MAILING');return true end}
+assert(not DeliriumBankAPI.MailReview(),'TSM actif ne partage pas les commandes courrier');TSM_API=nil
+cursorItem=true;assert(DeliriumBankAPI.MailAttach(2,false) and attached.slot==2);cursorItem=false
+assert(not DeliriumBankAPI.MailAttach(2,false),'dépôt sans objet au curseur refusé')
+local a=DeliriumBankAPI.MailLiveHeader(1);mockMailRows[1].subject='Changement';assert(not DeliriumBankAPI.MailRead(1,a.key),'index réattribué ne lit pas une autre lettre');mockMailRows[1].subject='Lettre A'
+assert(DeliriumBankAPI.MailRead(1,a.key).body=='Contenu 1','lecture uniquement au clic explicite')
+local cod=DeliriumBankAPI.MailLiveHeader(3);assert(not DeliriumBankAPI.MailCollect(3,cod.key),'CR ne déclenche aucun paiement automatique')
+AutoLootMailItem=function(index)
+ collected=collected or {};collected[#collected+1]=index
+ table.remove(mockMailRows,index);C_Timer.After(.1,function()fire('MAIL_INBOX_UPDATE')end)
+end
+local rows=DeliriumBankPrivate.characters[DeliriumBankAPI.PlayerKey].mail.messages
+assert(DeliriumBankAPI.MailCollectMany(rows));flush()
+assert(#collected==2 and collected[1]==2 and collected[2]==1 and mockMailRows[1].subject=='CR','collecte descendante séquencée, CR exclu')
+mockMailRows={{sender='A',subject='Plein',money=200,attachments=0}};fire('MAIL_INBOX_UPDATE');flush()
+AutoLootMailItem=function()end
+a=DeliriumBankAPI.MailLiveHeader(1);assert(DeliriumBankAPI.MailCollect(1,a.key));flush();assert(not DeliriumBankAPI.MailBusy(),'absence de confirmation arrête la récupération sans boucle')
+mockCombat=true;assert(not DeliriumBankAPI.MailReview());mockCombat=false
+fire('MAIL_CLOSED');mailIsOpen=false;assert(not DeliriumBankAPI.MailRead(1,a.key)and not DeliriumBankAPI.MailAttach(1,true),'fermeture invalide toutes les actions')
+`);
+console.log('Courrier interactif : session réelle obligatoire, validation immuable, CR, échecs serveur, exclusivité TSM, lecture explicite, collecte séquencée et délai limite.');
+const mailReplacement=client('Remplacement Courrier');
+const mailRules=client('Règles Courrier');
+mailRules.run(`
+local ns=DeliriumBankAPI
+local source={kind='gold',recipient='Banquier Test',subject='Réserve',body='Excédent',reserve='10',rankMode='any',rank=0,qualityMin=0,qualityMax=4,profession=165,materials=true,recipes=true}
+local gold=assert(ns.SaveMailRule(source));assert(gold.id==1 and #ns.MailRules()==1)
+source.id=gold.id;source.reserve='12';assert(ns.SaveMailRule(source)==gold and #ns.MailRules()==1)
+source.recipient='';assert(not ns.SaveMailRule(source));source.recipient='Banquier Test'
+source.reserve='-2';assert(not ns.SaveMailRule(source));source.reserve='12'
+source.kind='profession';source.rankMode='min';source.rank='65';source.profession=186
+local ore={class=7,subclass=7,quality=1}
+assert(ns.MailRuleMatches(source,2771,ore,{})and not ns.MailRuleMatches(source,2770,ore,{}),'minimum inclusif du minerai')
+source.rankMode='max';assert(ns.MailRuleMatches(source,2771,ore,{})and not ns.MailRuleMatches(source,2772,ore,{}),'maximum inclusif du minerai')
+assert(not ns.MailRuleMatches(source,9999,ore,{}),'niveau inconnu exclu du filtre')
+source.rankMode='any';source.profession=165
+assert(ns.MailRuleMatches(source,2318,{class=7,subclass=6,quality=1},{}),'cuir reconnu sans connaître le métier')
+assert(ns.MailRuleMatches(source,9999,{class=7,subclass=10,quality=1},{[9999]={}}),'composant relevé dans les recettes du métier')
+assert(not ns.MailRuleMatches(source,8888,{class=7,subclass=7,quality=1},{}),'minerai non assimilé au cuir')
+source.materials=false;assert(not ns.MailRuleMatches(source,2318,{class=7,subclass=6,quality=1},{}))
+assert(ns.MailRuleMatches(source,1234,{class=9,subclass=1,quality=2},{}),'patron cuir reconnu')
+source.recipes=false;assert(not ns.SaveMailRule(source),'aucune catégorie refusée')
+source.materials=true;source.qualityMin=3;source.qualityMax=2;assert(not ns.SaveMailRule(source),'qualités inversées refusées')
+source.qualityMin=0;source.qualityMax=4;source.id=nil
+local leather=assert(ns.SaveMailRule(source));assert(#ns.MailRules()==2)
+local originalKey=ns.PlayerKey;ns.PlayerKey='Autre personnage';assert(#ns.MailRules()==0,'règles propres à chaque personnage');ns.PlayerKey=originalKey;assert(#ns.MailRules()==2)
+local bags,attachments={},{}
+ns.BagSnapshot=function()local slots={};for i=1,20 do slots[i]={slot=i}end;return{bags={{bag=0,slots=slots}}}end
+ns.BagPins=function()return{['0:3']=true}end
+C_Container.GetContainerItemInfo=function(bag,slot)return bags[slot]end
+C_Container.GetContainerItemQuestInfo=function(bag,slot)return slot==4 and {isQuestItem=true}or nil end
+C_Item.GetItemInfo=function(id)return 'Cuir',nil,1,nil,nil,nil,nil,nil,'',nil,1,7,6 end
+GetSendMailItem=function(slot)local a=attachments[slot];if a then return 'Cuir',a.itemID,134400,a.stackCount end end
+GetSendMailItemLink=function(slot)local a=attachments[slot];if a then return 'item:'..a.itemID end end
+CursorHasItem=function()return ruleCursor~=nil end
+ClearCursor=function()if ruleCursor then bags[ruleCursor.slot]=ruleCursor.item;ruleCursor=nil end end
+C_Container.PickupContainerItem=function(bag,slot)assert(not ruleCursor);ruleCursor={slot=slot,item=bags[slot]};bags[slot]=nil end
+ClickSendMailItemButton=function()if not failAttach then attachments[#attachments+1]=ruleCursor.item;ruleCursor=nil end end
+ClearSendMail=function()attachments={};cleared=(cleared or 0)+1 end
+GetSendMailPrice=function()return 30 end
+SendMail=function()error('une règle ne doit jamais envoyer un courrier')end
+mockMoney=200000;mailIsOpen=true;mockMailRows={};fire('MAIL_SHOW');fire('MAIL_INBOX_UPDATE');flush()
+local plan=assert(ns.MailRulePlan(gold));assert(plan.amount==79970,'réserve et frais soustraits sans arrondi')
+assert(ns.PrepareMailRule(gold));assert(ns.MailDraft().recipient=='Banquier Test'and ns.MailCopper(ns.MailDraft().amount)==79970)
+local ok,why,confirm=ns.PrepareMailRule(gold);assert(not ok and confirm and not cleared,'brouillon protégé avant confirmation')
+assert(ns.MailClearDraft())
+for i=1,17 do bags[i]={itemID=2318,stackCount=7,isBound=false}end
+bags[1].isBound=true;bags[2].isLocked=true;bags[5].isBound=nil
+plan=assert(ns.MailRulePlan(leather));assert(#plan.items==12 and plan.total==12 and plan.items[1].slot==6,'liés, inconnus, verrouillés, réservés et quêtes exclus')
+bags[18]={itemID=2318,stackCount=7,isBound=false};plan=assert(ns.MailRulePlan(leather));assert(#plan.items==12 and plan.total==13,'douze pièces jointes au maximum')
+assert(ns.PrepareMailRule(leather));assert(ns.MailRulePreparing()and not ns.MailReview()and not ns.MailClearDraft(),'pas de récapitulatif ni de reset pendant les pièces jointes')
+flush();assert(not ns.MailRulePreparing()and #attachments==12 and not ruleCursor,'préparation séquencée terminée sans envoi')
+assert(ns.MailClearDraft());bags={[6]={itemID=2318,stackCount=7,isBound=false}};failAttach=true
+assert(ns.PrepareMailRule(leather));flush();assert(not ns.MailRulePreparing()and bags[6]and not ruleCursor and #attachments==0,'échec rend l’objet au sac et arrête')
+failAttach=false;assert(ns.MailClearDraft());bags={[6]={itemID=2318,stackCount=7,isBound=false},[7]={itemID=2318,stackCount=7,isBound=false}}
+assert(ns.PrepareMailRule(leather));fire('MAIL_CLOSED');mailIsOpen=false;flush();assert(#attachments==1 and bags[7]and not ns.MailRulePreparing(),'fermeture arrête les pièces jointes restantes')
+mockCombat=true;assert(not ns.PrepareMailRule(gold));mockCombat=false
+ns.OpenMailWindow();click('Outils');click('Ajouter une règle')
+local ui=ns.MailRulesUI;assert(ui.editor:IsShown()and ui.editing.kind=='gold')
+local draftRecipient=ns.MailDraft().recipient
+ns.Private().characters['alt-rule']={name='Contact règle'}
+ui.contacts.scripts.OnClick();click('Rerolls')
+click('Contact règle')
+assert(ui.recipient:GetText()=='Contact règle'and ns.MailDraft().recipient==draftRecipient,'le contact remplit la règle sans modifier le brouillon')
+ui.recipient:SetText('Banquier Interface');ui.subject:SetText('Sujet Interface');ui.reserve:SetText('50');ui.save.scripts.OnClick()
+assert(not ui.editing and #ns.MailRules()==3 and ns.MailRules()[3].recipient=='Banquier Interface','formulaire enregistre une règle persistante')
+assert(ns.DeleteMailRule(leather.id)and #ns.MailRules()==2,'suppression cible la bonne règle')
+assert(DeliriumBankDB.mailRules==nil,'les règles ne sont jamais publiées')
+`);
+console.log('Règles courrier : sauvegarde privée, filtres inclusifs, réserve et frais, protection du brouillon, limites, préparation séquencée, échec et fermeture validés.');
+mailReplacement.run(`
+MailFrame=CreateFrame('Frame',nil,UIParent);MailFrame.alpha=.7;MailFrame.mouse=true
+function MailFrame:GetAlpha()return self.alpha end
+function MailFrame:IsMouseEnabled()return self.mouse end
+function MailFrame:EnableMouse(value)self.mouse=value end
+CloseMail=function()error('fermer la session courrier est interdit pour masquer le panneau')end
+mailIsOpen=true;mockMailRows={};fire('MAIL_SHOW');fire('MAIL_INBOX_UPDATE');flush()
+DeliriumBankAPI.SetMailReplacement(true)
+assert(MailFrame:IsShown()and MailFrame.alpha==0 and MailFrame.mouse==false,'masque l’affichage sans fermer la session native')
+assert(DeliriumBankAPI.MailSessionReady(),'actions disponibles après remplacement')
+local checks=mailChecks
+fire('MAIL_INBOX_UPDATE');flush();fire('MAIL_SEND_INFO_UPDATE');flush()
+assert(mailChecks==checks,'actualisations ne réouvrent pas l’onglet et ne bouclent pas sur CheckInbox')
+local panel=DeliriumBankMailScroll.parent
+panel.native.scripts.OnClick()
+assert(MailFrame.alpha==.7 and MailFrame.mouse==true,'bouton natif restitue alpha et souris')
+assert(not DeliriumBankWindow:IsShown(),'retour natif ferme la fenêtre Délirium')
+fire('MAIL_INBOX_UPDATE');flush();assert(MailFrame.alpha==.7,'accès natif conservé jusqu’à fermeture de la boîte')
+fire('MAIL_CLOSED');mailIsOpen=false
+DeliriumBankAPI.SetMailReplacement(false)
+assert(not DeliriumBankAPI.MailSessionReady(),'fermeture serveur définitive détectée')
+mailIsOpen=true;fire('MAIL_SHOW');fire('MAIL_INBOX_UPDATE');flush()
+DeliriumBankNativeMailSwitch.scripts.OnClick()
+assert(MailFrame.alpha==0 and DeliriumBankAPI.MailSessionReady(),'bouton Délirium natif bascule sans fermer la boîte')
+assert(not DeliriumBankAPI.Preferences().replaceMail,'bascule manuelle ne modifie pas le choix automatique')
+click('Envoyer')
+DeliriumBankMailgoldAmount:SetText('2');DeliriumBankMailsilverAmount:SetText('3');DeliriumBankMailcopperAmount:SetText('4')
+assert(DeliriumBankAPI.MailCopper(DeliriumBankAPI.MailDraft().amount)==20304,'les trois cases mettent à jour le montant réel du brouillon')
+local scroll=DeliriumBankMailComposerScroll
+scroll.scripts.OnMouseWheel(scroll,-100)
+assert(scroll:GetVerticalScroll()==math.max(0,scroll.content:GetHeight()-scroll:GetHeight()),'molette bornée au bas du formulaire')
+scroll.scripts.OnMouseWheel(scroll,100);assert(scroll:GetVerticalScroll()==0,'molette bornée au début du formulaire')
+panel.native.scripts.OnClick();assert(MailFrame.alpha==.7,'retour natif après bascule manuelle')
+fire('MAIL_CLOSED');mailIsOpen=false
+`);
 const combatWindow=client('Combat Persistance');
 combatWindow.run(`
 SlashCmdList.DELIRIUMBANK('config')
 for _,row in ipairs(frames)do
  if row.label and row.label:GetText()=='Garder la fenêtre ouverte en combat' and row:IsShown() then row.toggle.scripts.OnClick(row.toggle)end
 end
-assert(DeliriumBankPrivate.preferences.keepOpenInCombat,'option configurable et mémorisée')
+assert(DeliriumBankAPI.Preferences().keepOpenInCombat,'option configurable et mémorisée')
 SlashCmdList.DELIRIUMBANK('');assert(DeliriumBankAPI.IsBagWindowShown())
 local originalClose=DeliriumBankAPI.CloseBagWindow;local closes=0
 DeliriumBankAPI.CloseBagWindow=function(...)closes=closes+1;return originalClose(...)end
@@ -527,21 +742,21 @@ local originalInfo=C_Container.GetContainerItemInfo
 C_Container.GetContainerItemInfo=function(bag,slot)local info=originalInfo(bag,slot);if info then info.stackCount=9 end;return info end
 fire('BAG_UPDATE_COOLDOWN');assert(DeliriumLiveBag0Slot1.nativeCount==7,'affichage figé en combat')
 mockCombat=false;fire('PLAYER_REGEN_ENABLED');flush();assert(DeliriumBankAPI.IsBagWindowShown() and DeliriumLiveBag0Slot1.nativeCount==9,'fenêtre conservée et actualisée après combat')
-DeliriumBankPrivate.preferences.keepOpenInCombat=false
+DeliriumBankAPI.Preferences().keepOpenInCombat=false
 mockCombat=true;fire('PLAYER_REGEN_DISABLED');assert(not DeliriumBankAPI.IsBagWindowShown(),'désactivation rétablit la fermeture automatique')
 mockCombat=false
 `);
 const positionClient=client('Position Fenêtre');
 positionClient.run(`
-DeliriumBankPrivate.preferences={windowPosition={x=110,y=-90}}
+DeliriumBankPrivate.characterPreferences[DeliriumBankAPI.PreferenceKey()]={windowPosition={x=110,y=-90}}
 SlashCmdList.DELIRIUMBANK('')
 assert(DeliriumBankWindow.point[1]=='TOPLEFT' and DeliriumBankWindow.point[4]==110 and DeliriumBankWindow.point[5]==-90,'position enregistrée restaurée à la création')
 DeliriumBankWindow.mockLeft=420;DeliriumBankWindow.mockTop=1240
 DeliriumBankWindow.scripts.OnDragStop(DeliriumBankWindow)
-assert(DeliriumBankPrivate.preferences.windowPosition.x==420 and DeliriumBankPrivate.preferences.windowPosition.y==-200,'position mémorisée à la fin du déplacement')
+assert(DeliriumBankAPI.Preferences().windowPosition.x==420 and DeliriumBankAPI.Preferences().windowPosition.y==-200,'position mémorisée à la fin du déplacement')
 DeliriumBankWindow.mockLeft=430;DeliriumBankWindow.mockTop=1230
 DeliriumBankResizeGrip.scripts.OnMouseDown(nil,'LeftButton');DeliriumBankResizeGrip.scripts.OnMouseUp()
-assert(DeliriumBankPrivate.preferences.windowPosition.x==430 and DeliriumBankPrivate.preferences.windowPosition.y==-210,'position aussi mémorisée après redimensionnement')
+assert(DeliriumBankAPI.Preferences().windowPosition.x==430 and DeliriumBankAPI.Preferences().windowPosition.y==-210,'position aussi mémorisée après redimensionnement')
 `);
 const fallback=client('Joueur Secours');
 fallback.run(`
@@ -601,13 +816,13 @@ DeliriumBankAPI.ToggleUI(2)
 b.scripts.OnClick(b,'LeftButton');assert(not DeliriumBankAPI.WindowShown())
 b.scripts.OnClick(b,'LeftButton');assert(DeliriumBankWindow.tab==2 and DeliriumBankAPI.WindowShown())
 b.scripts.OnClick(b,'RightButton');assert(DeliriumBankWindow.tab==4)
-b.scripts.OnDragStart(b);assert(DeliriumBankPrivate.preferences.minimapAngle==0)
+b.scripts.OnDragStart(b);assert(DeliriumBankAPI.Preferences().minimapAngle==0)
 assert(math.abs(b.point[4]-88)<0.001)
 cursorX=288;cursorY=288;minimapShape='SQUARE';b.scripts.OnUpdate(b)
 assert(math.abs(b.point[4]-88)<0.001 and math.abs(b.point[5]-88)<0.001)
 b.scripts.OnDragStop(b);assert(not b.scripts.OnUpdate)
 local shown=DeliriumBankAPI.WindowShown();b.scripts.OnClick(b,'LeftButton');assert(DeliriumBankAPI.WindowShown()==shown)
-flush();fire('PLAYER_ENTERING_WORLD');assert(math.abs(DeliriumBankPrivate.preferences.minimapAngle-45)<0.001)
+flush();fire('PLAYER_ENTERING_WORLD');assert(math.abs(DeliriumBankAPI.Preferences().minimapAngle-45)<0.001)
 local oldPoint=b.point;b.parent=UIParent;fire('UI_SCALE_CHANGED');assert(b.point==oldPoint)
 mockCombat=true;b.scripts.OnClick(b,'LeftButton');assert(DeliriumBankAPI.WindowShown()==shown)
 `);
@@ -647,7 +862,7 @@ mockUnits={nameplate1={guid='Creature-0-1-2-3-213-000001',hostile=true}}
 local plate=CreateFrame('Frame',nil,UIParent);plate.UnitFrame={name=plate:CreateFontString()};plate.namePlateUnitToken='nameplate1'
 C_NamePlate={GetNamePlateForUnit=function()return plate end,GetNamePlates=function()return{plate}end}
 C_Item.GetItemIconByID=function(id)return id end
-local p=DeliriumBankPrivate.preferences or {};DeliriumBankPrivate.preferences=p
+local p=DeliriumBankAPI.Preferences()
 assert(not p.skinningIcons and DeliriumBankAPI.SkinningData[213][1][1]==2318,'données réelles distinctes du loot normal')
 DeliriumBankAPI.SetSkinningIcons(true)
 assert(plate.deliriumCloth[1].shown and plate.deliriumCloth[1].texture==2318,'cuir léger sur créature connue sans activer les tissus')
@@ -822,11 +1037,60 @@ DeliriumBankPinSlots.scripts.OnClick();assert(not DeliriumLiveBag0Slot1.pinActio
 local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
-DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankPrivate.preferences.bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.0.3','diagnostic enregistré au reload')
+DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankAPI.Preferences().bagLootOrder=='quality')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.1.0','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
+local firstError=DeliriumBankPrivate.bagSecurityError
+assert(firstError.version==DeliriumBankAPI.Version and firstError.combat==false,'version et combat enregistrés au moment du blocage')
+assert(type(firstError.panels)=='table' and type(firstError.nativeRequests)=='table','contexte natif conservé')
+fire('ADDON_ACTION_FORBIDDEN','AutreAddon','ShowUIPanel');assert(DeliriumBankPrivate.bagSecurityError==firstError,'les erreurs d’un autre addon ne remplacent pas le diagnostic')
+mockCombat=true;fire('ADDON_ACTION_FORBIDDEN','DeliriumBank','ShowUIPanel');mockCombat=false
+assert(DeliriumBankPrivate.bagSecurityError.combat and firstError.combat==false,'chaque événement conserve son état propre')
+for i=1,12 do fire('ADDON_ACTION_BLOCKED','DeliriumBank','Test'..i)end
+assert(#DeliriumBankPrivate.bagSecurityHistory==10 and DeliriumBankPrivate.bagSecurityHistory[10].action=='Test12','historique borné aux dix derniers blocages')
+SlashCmdList.DELIRIUMBAGDEBUG()
 `);
 console.log('Organisation : réservations par personnage, catégories, quête prioritaire, protection du tri et diagnostic local.');
+const bugReports=client('Personnage Secret');
+bugReports.run(`
+local p=DeliriumBankPrivate
+p.characters['alt']={name='Autre Secret',bags={items={{name='Inventaire Secret',count=500}}}}
+mockCombat=true
+BankFrame=CreateFrame('Frame',nil,UIParent)
+fire('ADDON_ACTION_BLOCKED','DeliriumBank','ShowUIPanel');flush()
+assert(not DeliriumBankBugReport,'aucune fenêtre créée en combat')
+assert(p.lastBugReport.combat and p.bugReportPending,'rapport conservé en attendant la fin du combat')
+mockCombat=false;fire('PLAYER_REGEN_ENABLED');flush()
+assert(DeliriumBankBugReport:IsShown() and not DeliriumBankBugURL:IsShown(),'proposition sans envoi et avant préparation')
+assert(#outbox==0,'aucune transmission de diagnostic par le canal guilde')
+DeliriumBankBugPrepare.scripts.OnClick()
+assert(DeliriumBankBugURL:IsShown() and DeliriumBankBugURL:HasFocus() and DeliriumBankBugURL.selected,'lien prérempli sélectionné pour copie manuelle')
+assert(DeliriumBankBugURL:GetText():find('https://github.com/IronmanLM/DeliriumBank/issues/new?',1,true)==1,'destination fixe du rapport')
+assert(DeliriumBankBugText:GetText():find('ShowUIPanel',1,true) and DeliriumBankBugText:GetText():find('BankFrame',1,true),'action et panneau présents dans le rapport')
+DeliriumBankBugCopy.scripts.OnClick();assert(DeliriumBankBugText.selected and DeliriumBankBugText:HasFocus(),'rapport complet sélectionnable')
+DeliriumBankBugLater.scripts.OnClick();assert(not DeliriumBankBugReport:IsShown(),'reporter la publication ferme seulement la proposition')
+fire('ADDON_ACTION_BLOCKED','DeliriumBank','ShowUIPanel');flush()
+assert(not DeliriumBankBugReport:IsShown(),'pas de nouvelle proposition pour le même blocage')
+assert(geterrorhandler()('Interface/AddOns/UnAutreAddon/Test.lua: erreur')=='native' and #nativeErrorCalls==1,'gestionnaire d’erreur précédent conservé')
+flush();assert(not DeliriumBankBugReport:IsShown(),'erreur d’un autre addon ignorée')
+geterrorhandler()('Interface/AddOns/DeliriumBank/Bags.lua: Personnage Secret Autre Secret Délirium Player-123-ABC')
+flush();assert(DeliriumBankBugReport:IsShown() and #nativeErrorCalls==2,'erreur Lua propre à l’addon proposée sans supprimer la sortie native')
+local report=DeliriumBankAPI.BugReportText(p.lastBugReport)
+assert(not p.lastBugReport.message:find('Délirium',1,true),'nom de guilde masqué dans le message')
+for _,secret in ipairs({'Personnage Secret','Autre Secret','Player-123-ABC','Inventaire Secret'})do
+ assert(not report:find(secret,1,true),'information privée absente : '..secret)
+end
+DeliriumBankBugLater.scripts.OnClick()
+SlashCmdList.DELIRIUMBUG();assert(DeliriumBankBugReport:IsShown(),'dernier rapport récupérable par commande')
+local panels={};for i=1,12 do panels[i]=string.rep('é',40)end
+DeliriumBankAPI.RecordBug({event='Test UTF8',action=string.rep('é',80),message=string.rep('é',2000),stack=string.rep('é',2000),panels=panels})
+`);
+const reportUrl=new URL(bugReports.result('DeliriumBankAPI.BugReportURL(DeliriumBankPrivate.lastBugReport)'));
+assert.ok(reportUrl.href.length<=6000,'URL bornée pour un rapport long');
+assert.equal(reportUrl.origin,'https://github.com');
+assert.ok(reportUrl.searchParams.get('body').includes('Diagnostic Délirium Bank'));
+assert.ok(!reportUrl.searchParams.get('body').includes('\uFFFD'),'aucun caractère UTF8 coupé');
+console.log('Rapports de bug : détection ciblée, sortie Lua native, report après combat, déduplication, copie GitHub, confidentialité et taille URL vérifiés.');
 const protectedUse=client('Commissions et caisses');
 protectedUse.run(`
 local originals={}
@@ -853,6 +1117,27 @@ for _,context in ipairs({{'MerchantFrame','MERCHANT_SHOW','MERCHANT_CLOSED'},{'B
  assert(DeliriumLiveBag0Slot1.useAction:IsShown(),'usage sécurisé rétabli après fermeture du panneau')
 end
 local action=DeliriumLiveBag0Slot2.useAction
+local splitButton=DeliriumLiveBag0Slot2;local splitCalls=0;local splitOpen=0
+local splitInfo={itemID=9002,stackCount=20}
+C_Container.GetContainerItemInfo=function()return splitInfo end
+IsModifiedClick=function(kind)return kind=='SPLITSTACK'end
+CursorHasItem=function()return false end
+StackSplitFrame=CreateFrame('Frame');StackSplitFrame:Hide()
+function StackSplitFrame:OpenStackSplitFrame(count,owner)assert(count==20);self.owner=owner;self:Show();splitOpen=splitOpen+1 end
+C_Container.SplitContainerItem=function(bag,slot,count)assert(bag==0 and slot==2 and count==7);splitCalls=splitCalls+1 end
+splitButton.scripts.OnClick(splitButton,'LeftButton')
+assert(splitOpen==1,'Maj clic ouvre la division native')
+ChatEdit_GetActiveWindow=function()return {HasFocus=function()return false end}end
+StackSplitFrame:Hide();splitButton:OnModifiedClick('LeftButton');assert(splitOpen==2,'Maj-clic traité avant le clic natif même avec ancien chat sans focus')
+ChatEdit_GetActiveWindow=function()return {HasFocus=function()return true end}end
+StackSplitFrame:Hide();splitButton:OnModifiedClick('LeftButton');assert(splitOpen==2,'saisie du chat conserve le clic lien')
+ChatEdit_GetActiveWindow=nil;StackSplitFrame:Show();splitOpen=1
+action.scripts.OnMouseUp(action,'LeftButton');assert(splitOpen==1,'pas de double ouverture avec le calque sécurisé')
+splitButton:SplitStack(7);assert(splitCalls==1,'division du bon emplacement et de la quantité choisie')
+splitInfo.isLocked=true;splitButton:SplitStack(7);assert(splitCalls==1,'pile verrouillée protégée')
+StackSplitFrame:Hide();splitButton.scripts.OnClick(splitButton,'LeftButton');assert(splitOpen==1,'pile verrouillée sans dialogue')
+splitInfo.isLocked=false;mockCombat=true;DeliriumBankAPI.TryBagSplit(splitButton,'LeftButton');assert(splitOpen==1,'pas de division ajoutée en combat');mockCombat=false
+IsModifiedClick=function()return false end;DeliriumBankAPI.TryBagSplit(splitButton,'LeftButton');assert(splitOpen==1,'clic simple conservé')
 mockCombat=true;C_Container.GetContainerItemInfo=function()return nil end;fire('BAG_UPDATE_DELAYED');flush()
 assert(action.shown,'attributs et affichage sécurisés figés en combat')
 mockCombat=false;fire('PLAYER_REGEN_ENABLED');assert(not action.shown,'case vidée désactivée après combat')
@@ -955,7 +1240,7 @@ C_Item.GetItemNameByID=function(id)return 'Composant '..id end
 C_TradeSkillUI={
  GetBaseProfessionInfo=function()return{professionName='Ingénierie'}end,
  GetAllRecipeIDs=function()return{101,102,103,104}end,
- GetRecipeInfo=function(id)return{name='Recette '..id,learned=id~=102 and learned}end,
+ GetRecipeInfo=function(id)return{name='Recette '..id,learned=id~=102 and learned,relativeDifficulty=(id-101)%4}end,
  GetRecipeItemLink=function(id)return '|Hitem:'..id..'|h[Produit]|h' end,
  GetRecipeSchematic=function(id)
   if id==103 then return{quantityMin=1,quantityMax=1,reagentSlotSchematics={{reagentType=0,quantityRequired=1,reagents={{itemID=1},{itemID=2}}}}}end
@@ -967,6 +1252,11 @@ C_TradeSkillUI={
 }
 fire('TRADE_SKILL_SHOW');flush()
 assert(ns.CraftStore().recipes['modern:101'].outputMin==200)
+assert(ns.CraftStore().recipes['modern:101'].difficulty=='optimal' and ns.CraftStore().recipes['modern:104'].difficulty=='trivial','difficulté capturée depuis le métier')
+assert(ns.CraftDifficultyText({difficulty='optimal'}):find('ffff8040',1,true) and ns.CraftDifficultyText({difficulty='trivial'}):find('909090',1,true),'marqueurs orange et gris')
+local symbols={}
+for _,kind in ipairs({'optimal','medium','easy','trivial'})do local s=ns.CraftDifficultyText({difficulty=kind}):gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r','');assert(not symbols[s],'symboles distincts sans dépendre de la couleur');symbols[s]=true end
+local unknown,explanation=ns.CraftDifficultyText({});assert(unknown:find('?',1,true) and explanation:find('actualise',1,true),'difficulté inconnue sans gain inventé')
 assert(not ns.CraftStore().recipes['modern:102'],'non appris exclu')
 assert(ns.CraftStore().recipes['modern:103'].unsupported,'choix multiples signalés sans inventer une quantité')
 assert(#ns.CraftStore().recipes['modern:101'].reagents==1,'optionnel exclu')
@@ -1099,8 +1389,15 @@ ProfessionsFrame=CreateFrame('Frame');ProfessionsFrame.alpha=.8
 function ProfessionsFrame:GetAlpha()return self.alpha end
 function ProfessionsFrame:GetScale()return self.scale or 1 end
 function ProfessionsFrame:SetScale(n)self.scale=n end
-ns.CraftConcealProfession(true);assert(ProfessionsFrame.alpha==0 and ProfessionsFrame.scale==.001 and ProfessionsFrame:IsShown(),'session native conservée sans fenêtre visible')
-ns.SetCraftReplacement(false);assert(ProfessionsFrame.alpha==.8 and ProfessionsFrame.scale==1,'restauration de la fenêtre native')
+local nativeChild=CreateFrame('Button');nativeChild.mouse=true;ProfessionsFrame.mouse=true
+function nativeChild:IsMouseEnabled()return self.mouse end
+function nativeChild:EnableMouse(value)self.mouse=value end
+function ProfessionsFrame:IsMouseEnabled()return self.mouse end
+function ProfessionsFrame:EnableMouse(value)self.mouse=value end
+function ProfessionsFrame:GetChildren()return nativeChild end
+ProfessionsFrame:SetScale(.85)
+ns.CraftConcealProfession(true);assert(ProfessionsFrame.alpha==0 and ProfessionsFrame.scale==.85 and ProfessionsFrame:IsShown() and not nativeChild.mouse and not ProfessionsFrame.mouse,'masquage sans changer l’échelle et sans clics invisibles')
+ns.SetCraftReplacement(false);assert(ProfessionsFrame.alpha==.8 and ProfessionsFrame.scale==.85 and nativeChild.mouse and ProfessionsFrame.mouse,'restauration native avec échelle et souris conservées')
 ns.SetCraftReplacement(true)
 local window=DeliriumBankWindow;window:SetSize(720,540);window.applyLayout();flush()
 assert(window.crafts.width==612 and DeliriumBankCraftPlan.width>0,'petite fenêtre ajustée')
@@ -1149,7 +1446,7 @@ local changed=ns.CraftStore().job;ns.CraftStore().draft={[ammo.key]=200}
 ns.CraftRecordBatchSuccess(changed,1);ns.CraftCleanupFinished()
 assert(ns.CraftDraft()[ammo.key]==200,'terminer un ancien plan ne supprime pas une nouvelle sélection')
 -- Préférence des métiers indépendante des sacs et des fenêtres natives.
-local bagPreference=(ns.Private().preferences or {}).replaceBags
+local bagPreference=ns.Preferences().replaceBags
 local oldOpen=ns.OpenCraftWindow;local openings=0;ns.OpenCraftWindow=function()openings=openings+1 end
 ns.SetCraftReplacement(false);ns.CraftConcealProfession(true)
 assert(ProfessionsFrame.alpha==.8 and not ns.CraftReplacementEnabled(),'mode natif ne masque pas Blizzard')
@@ -1161,7 +1458,7 @@ assert(ProfessionsFrame.alpha==0,'quitter Mes crafts ne fait pas réapparaître 
 ns.SetCraftReplacement(false);assert(ProfessionsFrame.alpha==.8,'désactiver restaure la fenêtre native même hors onglet craft')
 ns.SetCraftReplacement(true);craftPanel.scripts.OnShow()
 linked=true;fire('TRADE_SKILL_SHOW');linked=false;assert(openings==1,'métier lié ne redirige pas')
-assert((ns.Private().preferences or {}).replaceBags==bagPreference,'option des sacs conservée')
+assert(ns.Preferences().replaceBags==bagPreference,'option des sacs conservée')
 ns.OpenCraftWindow=oldOpen;ns.CraftConcealProfession(false)
 window.selectTab(4);ns.RenderConfig()
 local craftOption,bagOption
@@ -1190,5 +1487,18 @@ local firstStep=clothJob.steps[1];ns.CurrentCraftPlan()
 assert(clothJob.steps[1]==firstStep and firstStep.completed==1,'la mise à jour conserve une fabrication commencée')
 ns.CraftStore().job=nil
 assert(ns.NewCraftSelection(true) and ns.CraftStore().job.raw[14047]==10,'deux rouleaux présents dès la sélection : dix étoffes seulement')
+-- Le filtre ne change ni les sélections ni les stocks réservés.
+ns.CraftStore().recipes={};ns.CraftStore().draft={};ns.CraftStore().job=nil
+for i,kind in ipairs({'optimal','medium','easy','trivial','unknown'})do local r=recipe('filter:'..i,20000+i,'Filtre '..i,{{id=1,count=1}},1);r.difficulty=kind~='unknown' and kind or nil;ns.CraftStore().recipes[r.key]=r end
+ns.CraftStore().draft['filter:1']=1;ns.OpenCraftWindow();craftPanel.SetView('recipes');craftPanel.search:SetText('')
+for i,kind in ipairs({'optimal','medium','easy','trivial','unknown'})do
+ craftPanel.difficultyFilter.scripts.OnClick(craftPanel.difficultyFilter)
+ local choice=craftPanel.difficultyFilter.menu.rows[i+1];choice.scripts.OnClick(choice,'LeftButton',false)
+ assert(craftPanel.list.content:GetHeight()==48 and craftPanel.list.rows[1].recipe.key=='filter:'..i,'filtre exact '..kind)
+ assert(ns.CraftStore().draft['filter:1']==1,'sélection masquée conservée')
+end
+craftPanel.difficultyFilter.scripts.OnClick(craftPanel.difficultyFilter)
+local all=craftPanel.difficultyFilter.menu.rows[1];all.scripts.OnClick(all,'LeftButton',false)
+assert(craftPanel.list.content:GetHeight()==240,'retour à toutes les difficultés')
 `);
 console.log('Crafts : lots, chaînes, surplus, ressources communes, cycles, sources sans doublons, relevé Forever privé, étapes manuelles et succès réels.');

@@ -2,6 +2,8 @@ local _,ns=...
 ns=ns or DeliriumBankAPI
 local panel,h
 local view,profession,recursive="recipes",nil,true
+local difficultyFilter
+local difficultyLabels={optimal="+ Gain garanti",medium="! Gain possible",easy="~ Faible chance",trivial="- Aucun gain",unknown="? Non relevée"}
 local arrow="|TInterface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up:12:12|t"
 local function combat()return InCombatLockdown and InCombatLockdown()end
 local function place(f,x,y,w,height)
@@ -21,6 +23,11 @@ local function icon(parent,x,y,id)
 end
 local function setIcon(t,id)t.hit.itemID=id;t.hit:SetShown(id~=nil);t:SetTexture((C_Item and C_Item.GetItemIconByID and id and C_Item.GetItemIconByID(id))or 134400)end
 local function name(id)return ns.Text(ns.CraftItemName(id))end
+local difficulties={optimal={"|cffff8040","+ · Orange : gain de compétence garanti pour une fabrication réussie.","+"},medium={"|cffffff00","! · Jaune : gain de compétence possible.","!"},easy={"|cff40c040","~ · Vert : faible chance de gagner un point.","~"},trivial={"|cff909090","- · Gris : aucun gain de compétence.","-"}}
+function ns.CraftDifficultyText(recipe)
+  local d=difficulties[recipe.difficulty]
+  return d and d[1]..d[3].."|r" or "|cffb0b0b0?|r",d and d[2]or "Difficulté non relevée : actualise les recettes de ce métier."
+end
 local function professionLevels()
   local slots={}
   if type(GetProfessions)=="function" and type(GetProfessionInfo)=="function"then
@@ -46,7 +53,7 @@ local function dropdown(label,options,choose)
   local b=h.button(panel,label.."  "..arrow,0,0,180,function(self)
     local menu=self.menu
     if menu:IsShown()then menu:Hide();return end
-    for _,other in ipairs({panel.profession,panel.recursive})do if other and other.menu then other.menu:Hide()end end
+    for _,other in ipairs({panel.profession,panel.recursive,panel.difficultyFilter})do if other and other.menu then other.menu:Hide()end end
     local entries=options();menu:SetSize(self:GetWidth(),#entries*28+8)
     for i,entry in ipairs(entries)do
       local row=menu.rows[i]
@@ -75,7 +82,7 @@ local function commit(row)
 end
 local function switch(nextView)
   if nextView=="recipes"then ns.CraftCleanupFinished()end
-  panel.profession.menu:Hide();panel.recursive.menu:Hide();view=nextView;ns.RenderCrafts()
+  panel.profession.menu:Hide();panel.recursive.menu:Hide();panel.difficultyFilter.menu:Hide();view=nextView;ns.RenderCrafts()
 end
 local function commitFocused()
   for _,row in ipairs(panel.list.rows)do if row:IsShown()and row.quantity:HasFocus()then commit(row);row.quantity:ClearFocus()end end
@@ -125,6 +132,12 @@ function ns.CreateCraftPanel(parent,helpers)
   end,function(value)profession=value or nil;panel.list:SetVerticalScroll(0)end)
   panel.recursive=dropdown("Composants inclus",function()return{{label="Composants inclus",value=true},{label="Composants en stock",value=false}}end,function(value)recursive=value end)
   tip(panel.recursive,"Composants intermédiaires","Inclus : ajoute les sous-recettes connues et réserve leurs matières premières. En stock : utilise uniquement les composants existants.")
+  panel.difficultyFilter=dropdown("Toutes les difficultés",function()
+    local entries={{label="Toutes les difficultés",value=false}}
+    for _,kind in ipairs({"optimal","medium","easy","trivial","unknown"})do entries[#entries+1]={label=difficultyLabels[kind],value=kind}end
+    return entries
+  end,function(value)difficultyFilter=value or nil;panel.list:SetVerticalScroll(0)end)
+  tip(panel.difficultyFilter,"Difficulté des recettes","Filtre par symbole de progression. Les sélections déjà cochées restent conservées, même lorsqu’elles sont masquées.")
   panel.recipesButton=h.button(panel,"Recettes",0,0,100,function()switch("recipes")end)
   panel.plan=h.button(panel,"Liste des composants",0,0,200,function()openMaterials(false)end)
   panel.reset=h.button(panel,"Reset",0,0,90,function()
@@ -156,13 +169,16 @@ function ns.CreateCraftPanel(parent,helpers)
   panel.confirm.accept=h.button(panel.confirm,"Confirmer",24,-140,140,function()local action=panel.confirm.acceptAction;panel.confirm:Hide();panel.confirm.acceptAction=nil;if action then action()end end)
   panel.confirm.cancel=h.button(panel.confirm,"Annuler",180,-140,140,function()panel.confirm:Hide();panel.confirm.acceptAction=nil end);panel.confirm:Hide()
   panel:SetScript("OnShow",function()if ns.CraftCleanupFinished()then view="recipes"end;ns.CraftPanelVisible=true;ns.CraftConcealProfession(true)end)
-  panel:SetScript("OnHide",function()commitFocused();if ns.CraftCleanupFinished()then view="recipes"end;ns.CraftPanelVisible=false;ns.CraftConcealProfession(false);panel.profession.menu:Hide();panel.recursive.menu:Hide();panel.confirm:Hide();panel.confirm.acceptAction=nil end)
+  panel:SetScript("OnHide",function()commitFocused();if ns.CraftCleanupFinished()then view="recipes"end;ns.CraftPanelVisible=false;ns.CraftConcealProfession(false);panel.profession.menu:Hide();panel.recursive.menu:Hide();panel.difficultyFilter.menu:Hide();panel.confirm:Hide();panel.confirm.acceptAction=nil end)
 end
 local function recipeRow(index)
   local row=panel.list.rows[index];if row then return row end
   row=CreateFrame("Frame",nil,panel.list.content)
   row.check=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");place(row.check,0,8,26,26)
-  row.icon=icon(row,30,7);row.name=h.label(row,"",66,-4,230);row.yield=h.label(row,"",66,-25,230,"GameFontHighlightSmall")
+  row.icon=icon(row,30,7);row.name=h.label(row,"",88,-4,208);row.yield=h.label(row,"",66,-25,230,"GameFontHighlightSmall")
+  row.difficulty=CreateFrame("Frame",nil,row);row.difficulty:SetPoint("TOPLEFT",row, "TOPLEFT",66,-4);row.difficulty:SetSize(14,18);row.difficulty:EnableMouse(true)
+  row.difficulty.symbol=h.label(row.difficulty,"",0,0,14,"GameFontNormalLarge");row.difficulty.symbol:SetJustifyH("CENTER")
+  tip(row.difficulty,"Progression du métier",function()local _,text=ns.CraftDifficultyText(row.recipe);return text end)
   row.counts={};for i=1,3 do row.counts[i]=h.label(row,"",0,-14,55,"GameFontHighlightSmall");row.counts[i]:SetJustifyH("CENTER")end
   row.quantity=h.edit(row,0,0,52,9);row.quantity:SetNumeric(true)
   row.maximum=h.button(row,arrow,0,0,24,function()
@@ -247,7 +263,7 @@ function ns.RenderCrafts()
   ns.CraftPanelVisible=true;ns.CraftConcealProfession(true)
   local recipes=ns.CraftStore().recipes;local job=ns.CraftStore().job;local catalog=view=="recipes"
   panel.list:SetShown(catalog);panel.detailScroll:SetShown(not catalog)
-  for _,f in ipairs({panel.search,panel.profession,panel.recursive,panel.heading})do f:SetShown(catalog)end
+  for _,f in ipairs({panel.search,panel.profession,panel.recursive,panel.difficultyFilter,panel.heading})do f:SetShown(catalog)end
   local levels=professionLevels()
   for i,label in ipairs(panel.professionLevels)do label:SetText(levels[i]or ({"Métier principal : —","Récolte : —","Cuisine : —","Pêche : —","Secourisme : —"})[i])end
   for _,f in ipairs(panel.headers)do f:SetShown(catalog)end
@@ -260,11 +276,12 @@ function ns.RenderCrafts()
   panel.withdraw:SetText(withdraw and "Récupérer les composants" or ns.CraftWithdrawalPending() and "Retrait en cours…" or "Ouvrir la banque")
   local status=ns.CraftStatus or "";panel.message:SetText(catalog and status:find("recette(s) relevée(s)",1,true)and "" or status)
   panel.profession:SetText((profession or "Tous les métiers").."  "..arrow);panel.recursive:SetText((recursive and "Composants inclus" or "Composants en stock").."  "..arrow)
+  panel.difficultyFilter:SetText((difficultyLabels[difficultyFilter]or "Toutes les difficultés").."  "..arrow)
   if not catalog then details(plan);return end
   local draftPlan=ns.CraftDraftPlan(recursive,2);local automatic={}
   for _,step in ipairs(draftPlan and draftPlan.steps or {})do if not step.root and not ns.CraftDraft()[step.recipe.key]then automatic[step.recipe.key]=(automatic[step.recipe.key]or 0)+step.output end end
   local rows={};local query=panel.search:GetText():lower()
-  for _,r in pairs(recipes)do if (not profession or r.profession==profession)and(query=="" or r.name:lower():find(query,1,true)or tostring(r.itemID)==query)then rows[#rows+1]=r end end
+  for _,r in pairs(recipes)do if (not profession or r.profession==profession)and(not difficultyFilter or r.difficulty==difficultyFilter or (difficultyFilter=="unknown" and not difficulties[r.difficulty]))and(query=="" or r.name:lower():find(query,1,true)or tostring(r.itemID)==query)then rows[#rows+1]=r end end
   table.sort(rows,function(a,b)local aAuto,bAuto=automatic[a.key]~=nil,automatic[b.key]~=nil;if aAuto~=bAuto then return aAuto end;if a.name==b.name then return a.key<b.key end;return a.name<b.name end)
   panel.list.rendering=true
   panel.list.content:SetHeight(math.max(40,#rows*48))
@@ -278,7 +295,8 @@ function ns.RenderCrafts()
     used=used+1;local r=rows[index];local row=recipeRow(used)
     if row.recipe and row.recipe.key~=r.key and row.quantity:HasFocus()then commit(row);row.quantity:ClearFocus()end
     row.recipe=r;row.automatic=automatic[r.key]~=nil;place(row,0,(index-1)*48,width,46)
-    setIcon(row.icon,r.itemID);row.name:SetText(ns.Text(r.name));row.name:SetWidth(math.max(90,width-330));row.yield:SetWidth(math.max(90,width-330));row.yield:SetText((row.automatic and "Sous-recette · " or "")..ns.Text(r.profession).." · "..(r.outputMin or 1).." / lot")
+    row.difficulty.symbol:SetText(ns.CraftDifficultyText(r))
+    setIcon(row.icon,r.itemID);row.name:SetText(ns.Text(r.name));row.name:SetWidth(math.max(68,width-352));row.yield:SetWidth(math.max(90,width-330));row.yield:SetText((row.automatic and "Sous-recette · " or "")..ns.Text(r.profession).." · "..(r.outputMin or 1).." / lot")
     row.check:SetChecked(row.automatic or ns.CraftDraft()[r.key]~=nil);row.check:SetEnabled(not row.automatic and not r.unsupported)
     row.quantity:SetEnabled(not row.automatic and not r.unsupported);row.maximum:SetEnabled(not row.automatic and not r.unsupported)
     if not row.quantity:HasFocus()then row.quantity:SetText(tostring(math.ceil((automatic[r.key] or ns.CraftDraft()[r.key] or 0)/(r.outputMin or 1))))end
@@ -299,7 +317,7 @@ function ns.ResizeCrafts(width,height)
   place(panel.scan,column*2,height-30,column-6,26);panel.title:SetWidth(width)
   for i,label in ipairs(panel.professionLevels)do local col=i<=2 and 0 or i<=4 and 1 or 2;local second=i==2 or i==4;place(label,col*column,height-(second and 24 or 52),column-10,20)end
   place(panel.search,6,36,math.max(80,width-210));place(panel.profession,width-194,36,194)
-  place(panel.recursive,0,70,200);place(panel.reset,width-90,70,90)
+  place(panel.recursive,0,70,200);place(panel.difficultyFilter,210,70,math.max(100,width-310));place(panel.reset,width-90,70,90)
   place(panel.recipesButton,0,36,100);place(panel.plan,width-200,height-124,200);place(panel.stepsButton,0,height-124,210)
   panel.confirm.text:SetWidth(width-48)
   place(panel.source,115,43,width-115)

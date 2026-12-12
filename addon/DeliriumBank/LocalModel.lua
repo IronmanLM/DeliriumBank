@@ -15,6 +15,32 @@ function ns.Private()
   DeliriumBankPrivate.drafts = DeliriumBankPrivate.drafts or {}
   return DeliriumBankPrivate
 end
+function ns.PreferenceKey()
+  local key=ns.PlayerKey
+  if not key then
+    local first,last
+    if UnitName then first,last=UnitName("player")end
+    local realm=GetRealmName and GetRealmName()or ""
+    local region=GetCurrentRegion and ({"US","KR","EU","TW","CN"})[GetCurrentRegion()]
+    if not first or first==""or not region then return end
+    if last and last~=""and last~=realm and not first:find(" "..last,1,true)then first=first.." "..last end
+    key=first.."-"..region.."@forever"
+  end
+  return key.."@"..(GetRealmName and GetRealmName()or "")
+end
+function ns.Preferences()
+  local private=ns.Private();local key=ns.PreferenceKey()
+  -- No persistent profile until the character identity is available.
+  if not key then return copy(private.preferenceDefaults or private.preferences or {})end
+  if not private.preferenceDefaults then
+    -- Freeze the former account settings once. Later characters inherit this
+    -- snapshot, never the latest changes made on the first migrated character.
+    private.preferenceDefaults=copy(private.preferences or {})
+  end
+  private.characterPreferences=private.characterPreferences or {}
+  if not private.characterPreferences[key]then private.characterPreferences[key]=copy(private.preferenceDefaults)end
+  return private.characterPreferences[key]
+end
 function ns.StorePersonal(key, name, section, data)
   if not key or not data then return end
   local private = ns.Private()
@@ -23,65 +49,51 @@ function ns.StorePersonal(key, name, section, data)
 end
 local function text(value) return (tostring(value or ""):gsub("|", "||"):gsub("[\r\n]", " ")) end
 ns.Text = text
+function ns.CurrentGuildKey()
+  local guild=GetGuildInfo and GetGuildInfo("player")
+  if not guild or guild=="" then return nil end
+  local realm=GetRealmName and GetRealmName()or ""
+  if realm=="" then return guild,guild end
+  return guild.."@"..realm.."#"..tostring(GetCurrentRegion and GetCurrentRegion()or 0),guild
+end
+function ns.GuildShareStore()
+  local key=ns.CurrentGuildKey();if not key then return {} end
+  local p=ns.Private();p.guildShares=p.guildShares or {};p.guildShares[key]=p.guildShares[key]or {}
+  return p.guildShares[key]
+end
+function ns.GuildShareVisible(actor)
+  if not ns.CurrentGuildKey()then return false end
+  if not GetNumGuildMembers or not GetGuildRosterInfo then return true end
+  local wanted=tostring(actor or ""):lower()
+  local function clean(n)return tostring(n or ""):gsub("%-[^%-]+$",""):lower()end
+  if clean(ns.PlayerName)==clean(wanted)then return true end
+  for i=1,GetNumGuildMembers()do if clean(GetGuildRosterInfo(i))==clean(wanted)then return true end end
+  return false
+end
 function ns.Summary(private, shared, search, scope)
   private, shared = private or {}, shared or {}
   search, scope = (search or ""):lower(), scope or "all"
-  local sources, characters, seen = {}, {}, {}
-  for key, character in pairs(private.characters or {}) do characters[key] = character end
-  if shared.character then
-    local old = characters[shared.character] or { name = shared.character:gsub("%-EU@forever$", "") }
-    local current = { name = old.name }
-    for _, part in ipairs({"bags", "bank"}) do
-      local a, b = old[part], shared[part]
-      current[part] = a and (not b or a.observedAt >= b.observedAt) and a or b
-    end
-    characters[shared.character] = current
-  end
-  if scope ~= "personal" then
-    local tabs = {}
-    for tab in pairs(shared.guildTabs or {}) do tabs[#tabs + 1] = tab end
-    table.sort(tabs, function(a,b) return tonumber(a) < tonumber(b) end)
-    for _, tab in ipairs(tabs) do
-      local section = shared.guildTabs[tab]
-      sources[#sources + 1] = { label = "Onglet " .. tab .. " · " .. (section.name or "Sans nom"), section = section }
+  local sources,seen={},{}
+  local guildKey,guild=ns.CurrentGuildKey()
+  if scope~="personal" and guildKey and shared.guild==guild and (not shared.guildKey or shared.guildKey==guildKey)then
+    local tabs={};for id in pairs(shared.guildTabs or {})do tabs[#tabs+1]=id end
+    table.sort(tabs,function(a,b)return tonumber(a)<tonumber(b)end)
+    for _,id in ipairs(tabs)do local section=shared.guildTabs[id]
+      sources[#sources+1]={label="Onglet "..id.." · "..(section.name or "Sans nom"),heading="Banque de guilde · "..guild,section=section}
     end
   end
-  for _,source in ipairs(sources)do source.heading="Banque de guilde · "..(shared.guild or "Délirium") end
   if scope~="guild" then
-    local target=shared.character or "Grandgourou Skippy-EU@forever"
-    local character=characters[target] or {}
-    local parts={};local merged={};local byID={};local oldest;local missingParts=0
-    for _,part in ipairs({"bank","bags"})do
-      local section=character[part]
-      if not section then missingParts=missingParts+1
-      else
-        oldest=math.min(oldest or section.observedAt,section.observedAt)
-        for _,item in ipairs(section.items or {})do
-          if item.bound~=true and item.id~=6948 then
-          local key=tostring(item.id)..":"..tostring(item.bound)
-          local value=byID[key]
-          if not value then value=copy(item);value.count=0;value.origins={};byID[key]=value;merged[#merged+1]=value end
-          value.count=value.count+item.count
-          value.observedAt=math.min(value.observedAt or section.observedAt,section.observedAt)
-          value.origins[part=="bank" and "Banque de Skippy" or "Sacs de Skippy"]=true
-          end
-        end
-      end
-    end
-    sources[#sources+1]={label="Skippy · Banque + sacs",heading="Grandgourou Skippy",section=oldest and {observedAt=oldest,items=merged} or nil,missingParts=missingParts}
-    local shares=private.guildShares and private.guildShares["Délirium"] or {}
+    local shares=guildKey and private.guildShares and private.guildShares[guildKey]or {}
     local names={};for name in pairs(shares)do names[#names+1]=name end;table.sort(names)
-    for _,name in ipairs(names)do
-      local share=shares[name]
-      if share.actor~= "Grandgourou Skippy" then
+    for _,name in ipairs(names)do local share=shares[name]
+      if share.actor~=ns.PlayerName and ns.GuildShareVisible(share.actor)then
         local ids={};for id in pairs(share.sections or {})do ids[#ids+1]=id end;table.sort(ids)
         for _,id in ipairs(ids)do
-          sources[#sources+1]={label=share.actor.." · "..(id<6 and (id==0 and "Sac à dos" or id==5 and "Composants" or "Sac "..id) or "Banque, onglet "..(id-5)),heading="Partages des membres",section=share.sections[id]}
+          sources[#sources+1]={label=share.actor.." · "..(id<6 and (id==0 and "Sac à dos" or id==5 and "Composants" or "Sac "..id)or "Banque, onglet "..(id-5)),heading="Partages des membres · "..guild,section=share.sections[id]}
         end
       end
     end
-    if ns.PlayerKey and ns.PlayerKey~=target then
-      local personal=characters[ns.PlayerKey] or {}
+    if ns.PlayerKey then local personal=(private.characters or {})[ns.PlayerKey]or {}
       sources[#sources+1]={label=personal.name or ns.PlayerName or "Ce personnage",heading="Banque personnelle",section=personal.bank}
     end
   end

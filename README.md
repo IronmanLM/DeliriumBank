@@ -1,4 +1,4 @@
-## Version 2.0.0 : Mes crafts
+## Version 2.1.0 : Courrier et compétences de bêtes
 
 Recettes mémorisées, disponibilités selon les stocks, sélection de plusieurs produits, sous-recettes, liste des composants, retraits en banque et étapes de fabrication. Le remplacement de la fenêtre des métiers Blizzard est facultatif. Voir [les notes de version](CHANGELOG.md).
 
@@ -21,12 +21,12 @@ Dépôt : https://github.com/IronmanLM/DeliriumBank. Aucun projet CurseForge n�
 
 ## Utilisation
 
-`/deliriumbank` ouvre la fenêtre. Les sections sont **Sacs, Banques, Commandes, Courrier, Configuration**. Configuration reste en dernier.
+`/deliriumbank` ouvre la fenêtre. Les sections sont **Sacs, Banques, Commandes, Mes crafts, Courrier, Configuration**. Configuration reste en dernier.
 
 - `/deliriumbank config` : réglages, fenêtre conservée en combat et partage par emplacement.
 - `/deliriumbank courrier` : notifications et en-têtes disponibles ; montants inconnus si le jeu ne les transmet pas.
 - Le partage des nouveaux personnages est désactivé par défaut. Quand il est activé, chaque sac/onglet à transmettre doit aussi être coché. La connexion recherche automatiquement les relevés déjà partagés par les membres présents ; le bouton Synchroniser permet de relancer cette recherche. Les membres équipés de l’addon voient les emplacements explicitement partagés sur le canal de guilde.
-- Le stock de Grandgourou Skippy conserve son partage existant. L’installation de l’addon sur un autre PC n’installe aucun service Discord ou synchronisation externe.
+- Les partages en jeu sont isolés par guilde et royaume, et limités aux membres de la guilde actuelle. L’installation de l’addon sur un autre PC n’installe aucun service Discord ou synchronisation externe.
 - Les tissus utilisent une base externe intégrée : les pourcentages peuvent différer du butin réel sur Forever.
 
 Aucune préférence, aucun relevé de banque ou courrier personnel n’est inclus dans le ZIP. Les réglages sont conservés par WoW dans ses SavedVariables.
@@ -36,7 +36,7 @@ Aucune préférence, aucun relevé de banque ou courrier personnel n’est inclu
 ```powershell
 npm ci --ignore-scripts
 npm test
-./tools/build-wowup-release.ps1 -Tag v1.9.21.a
+./tools/build-wowup-release.ps1 -Tag v2.1.0
 ```
 
 Le script lit la version et l’interface dans `addon/DeliriumBank/DeliriumBank.toc`, vérifie tous les fichiers chargés et crée :
@@ -57,10 +57,19 @@ Guide officiel : [installation depuis une URL dans WowUp](https://wowup.io/guide
 
 ## Dépeçage
 
-Dans Configuration, activez les icônes de dépeçage. Le seuil minimum et l’affichage des taux sont indépendants des tissus. Les données intégrées ForeverDB proviennent de sa table de dépeçage, avec une couverture partielle de 410 créatures et 28 matériaux. Les taux sont indicatifs et ne vérifient pas votre compétence. Après mise à jour en 1.9.21.a, relancez complètement le jeu.
+Dans Configuration, activez les icônes de dépeçage. Le seuil minimum et l’affichage des taux sont indépendants des tissus. Les données intégrées ForeverDB proviennent de sa table de dépeçage, avec une couverture partielle de 410 créatures et 28 matériaux. Les taux sont indicatifs et ne vérifient pas votre compétence. Après mise à jour en 2.1.0, relancez complètement le jeu.
 
 ## Organiser les sacs
 
 Configuration > Organisation des sacs : choisir Catégories. Le cadenas de l’onglet Sacs active le mode épinglage : cliquer sur les cases à réserver puis désactiver le cadenas pour utiliser les objets. Les réservations sont propres au personnage et concernent les cases, même vides. Le classement est visuel ; les objets restent dans leurs emplacements réels. Le tri physique Blizzard est bloqué tant que des réservations existent. Les quêtes, le butin, les objets gris et les places libres ont leurs propres groupes. L’ordre peut être choisi par nom, qualité ou type.
 
 Diagnostic local du remplacement : reproduire le problème puis /reload ; les informations techniques sont enregistrées dans DeliriumBankPrivate et ne sont pas publiées à la guilde ou au bot.
+
+
+## Compétences de bêtes du chasseur
+
+Installer TrainerSpells Forever récent, ouvrir Dressage des bêtes, puis activer Compétences de bêtes manquantes dans Configuration. Les icônes apparaissent à gauche des noms des créatures enseignant un rang non appris, si les barres de nom ennemies sont visibles. Le module démoniste est prévu plus tard.
+
+## Courrier et réglages personnels
+
+Réception, Envoyer et Outils permettent de consulter le courrier, préparer un envoi ou créer des règles personnelles (excédent d’or, désenchantement, composants et patrons par métier). Les règles préparent un brouillon ; l’envoi reste à confirmer. Avec TSM, passer sur WoW UI avant les actions Délirium. Les options et la position de fenêtre sont désormais enregistrées par personnage.

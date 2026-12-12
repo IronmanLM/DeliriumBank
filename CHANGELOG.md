@@ -1,3 +1,19 @@
+# Délirium Bank 2.1.0
+
+- Courrier interactif : réception, recherche, lecture, réponse, récupération et préparation d’envois avec contacts, pièces jointes et champs Or/Argent/Cuivre. Bouton Délirium dans la boîte Blizzard et remplacement facultatif dans Configuration. Avec TSM, passer d’abord sur WoW UI.
+- Outils courrier : règles personnelles pour préparer l’envoi de l’excédent d’or, d’équipements désenchantables non liés ou de composants/patrons par métier, avec filtres. Les règles préparent un brouillon ; l’envoi nécessite toujours validation.
+- Configuration enregistrée séparément pour chaque personnage, y compris les options et la position de fenêtre. Les anciens réglages sont conservés à la migration.
+- Partages en jeu limités aux membres de la guilde actuelle, avec caches séparés par guilde et royaume. Seuls les emplacements explicitement partagés sont visibles.
+- Chasseur : option « Compétences de bêtes manquantes » affichant à gauche du nom des créatures les compétences non apprises. Installer **TrainerSpells Forever récent**, ouvrir **Dressage des bêtes** pour initialiser les connaissances, puis activer l’option dans Configuration. Les barres de nom ennemies doivent être visibles. Correction du suivi automatique des icônes sur Forever. Le démoniste n’est pas encore inclus.
+- Recettes : symboles distincts et espacés pour les difficultés (+ orange, ! jaune, ~ vert, - gris, ? inconnue), avec filtre dédié.
+- Correction du Maj-clic pour diviser les piles et de la barre étirée lors du retour aux métiers Blizzard.
+- Diagnostic des erreurs et proposition de rapport GitHub prérempli : prévisualisation et publication manuelles par le joueur, sans envoi automatique depuis le jeu.
+
+Validation : suite automatisée complète ; essais en jeu du courrier, de la division de piles, des marqueurs de recettes et du suivi des icônes chasseur après rechargement. Les opérations de courrier non disponibles pendant les essais réels sont couvertes par simulation.
+
+Mise à jour : **WowUp → Mes addons → Rechercher les mises à jour → Mettre à jour**, puis `/reload` dans WoW. Si la mise à jour tarde, relancer la recherche après quelques minutes.
+
+
 # Délirium Bank 2.0.3
 
 - Les besoins en composants sont recalculés avant le premier lot fabriqué pour tenir compte des composants intermédiaires récupérés après préparation. Exemple : deux rouleaux runiques déjà disponibles sur quatre réduisent le besoin à dix étoffes, au lieu de vingt. La progression d’une fabrication commencée est conservée.

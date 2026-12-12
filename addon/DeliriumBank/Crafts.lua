@@ -51,6 +51,7 @@ function ns.CaptureCrafts()
         local schematic=call(C.GetRecipeSchematic,id,false)
         local link=call(C.GetRecipeItemLink,id)
         local r={key="modern:"..id,spellID=id,mode="modern",profession=profession,name=info.name or ("Recette #"..id),itemID=itemID(link),reagents={},observedAt=GetServerTime()}
+        r.difficulty=({[0]="optimal",[1]="medium",[2]="easy",[3]="trivial"})[info.relativeDifficulty]
         if not schematic then r.incomplete=true;r.unsupported="Détails de recette non chargés : rouvre le métier."
         else
           r.outputMin=math.max(1,tonumber(schematic.quantityMin) or 1)
@@ -83,6 +84,7 @@ function ns.CaptureCrafts()
         local link=call(craft and GetCraftItemLink or GetTradeSkillItemLink,index)
         local spell=spellID(call(craft and GetCraftRecipeLink or GetTradeSkillRecipeLink,index))
         local r={key=(craft and "craft:" or "trade:")..profession..":"..(spell or name),spellID=spell,mode=craft and "craft" or "trade",profession=profession,name=name,itemID=itemID(link),reagents={},observedAt=GetServerTime()}
+        r.difficulty=kind
         r.outputMin,r.outputMax=call(craft and GetCraftNumMade or GetTradeSkillNumMade,index)
         r.outputMin=math.max(1,tonumber(r.outputMin) or 1);r.outputMax=math.max(r.outputMin,tonumber(r.outputMax) or r.outputMin)
         local total=call(craft and GetCraftNumReagents or GetTradeSkillNumReagents,index)

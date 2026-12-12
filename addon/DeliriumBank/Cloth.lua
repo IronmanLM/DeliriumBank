@@ -3,28 +3,28 @@ ns = ns or DeliriumBankAPI
 local plates={}
 local detailsFrame,pendingTooltip
 local function hideDetails()pendingTooltip=nil;if detailsFrame then detailsFrame:Hide()end end
-local function allowed()local p=ns.Private().preferences or {};return p.clothIcons==true or p.skinningIcons==true end
-local function tooltipAllowed()local p=ns.Private().preferences or {};return (p.clothIcons and p.clothTooltip~=false) or (p.skinningIcons and p.skinningTooltip~=false) end
+local function allowed()local p=ns.Preferences();return p.clothIcons==true or p.skinningIcons==true end
+local function tooltipAllowed()local p=ns.Preferences();return (p.clothIcons and p.clothTooltip~=false) or (p.skinningIcons and p.skinningTooltip~=false) end
 function ns.SkinningMinimum()
-  return math.max(0,math.min(100,tonumber((ns.Private().preferences or {}).skinningMinimum) or 0))
+  return math.max(0,math.min(100,tonumber(ns.Preferences().skinningMinimum) or 0))
 end
 function ns.SetSkinningMinimum(value)
   local number=tonumber((tostring(value):gsub(",",".")))
   if not number or number~=number or number<0 or number>100 then return nil,"Indiquez un pourcentage entre 0 et 100." end
-  local p=ns.Private();p.preferences=p.preferences or {};p.preferences.skinningMinimum=number
+  local p=ns.Preferences();p.skinningMinimum=number
   local ok,err=pcall(ns.RefreshClothIcons);if not ok then ns.ClothError=tostring(err)end
   return true
 end
 function ns.SetSkinningIcons(value)
-  local p=ns.Private();p.preferences=p.preferences or {};p.preferences.skinningIcons=value==true
+  local p=ns.Preferences();p.skinningIcons=value==true
   local ok,err=pcall(ns.RefreshClothIcons);if not ok then ns.ClothError=tostring(err)end
 end
 function ns.SetSkinningTooltip(value)
-  local p=ns.Private();p.preferences=p.preferences or {};p.preferences.skinningTooltip=value==true
+  local p=ns.Preferences();p.skinningTooltip=value==true
   hideDetails()
 end
 local function lootRows(id,forTooltip)
-  local p=ns.Private().preferences or {};local result={}
+  local p=ns.Preferences();local result={}
   local function append(data,active,tooltip,minimum,kind)
     if not active or (forTooltip and tooltip==false) then return end
     for _,row in ipairs((data or {})[id] or {})do
@@ -38,16 +38,16 @@ local function lootRows(id,forTooltip)
   return result
 end
 function ns.SetClothTooltip(value)
-  local private=ns.Private();private.preferences=private.preferences or {};private.preferences.clothTooltip=value==true
+  local private=ns.Preferences();private.clothTooltip=value==true
   if not value then hideDetails()end
 end
 function ns.ClothMinimum()
-  return math.max(0,math.min(100,tonumber((ns.Private().preferences or {}).clothMinimum) or 0))
+  return math.max(0,math.min(100,tonumber(ns.Preferences().clothMinimum) or 0))
 end
 function ns.SetClothMinimum(value)
   local number=tonumber((tostring(value):gsub(",",".")))
   if not number or number~=number or number<0 or number>100 then return nil,"Indiquez un pourcentage entre 0 et 100." end
-  local private=ns.Private();private.preferences=private.preferences or {};private.preferences.clothMinimum=number
+  local private=ns.Preferences();private.clothMinimum=number
   local ok,err=pcall(ns.RefreshClothIcons);if not ok then ns.ClothError=tostring(err)end
   return true
 end
@@ -99,13 +99,13 @@ function ns.RefreshClothIcons()
   end
 end
 function ns.SetClothIcons(value)
-  local private=ns.Private();private.preferences=private.preferences or {}
-  private.preferences.clothIcons=value==true
+  local private=ns.Preferences()
+  private.clothIcons=value==true
   local ok,err=pcall(ns.RefreshClothIcons)
   if not ok then ns.ClothError=tostring(err)end
 end
 function ns.ClothStatus()
-  if not (ns.Private().preferences or {}).clothIcons then return "Icônes de tissu : désactivées." end
+  if not ns.Preferences().clothIcons then return "Icônes de tissu : désactivées." end
   local get=C_CVar and C_CVar.GetCVar or GetCVar
   local names=get and get("nameplateShowEnemies")
   if names=="0" or names==false then return "Icônes activées, mais les barres de nom ennemies sont masquées.",true end

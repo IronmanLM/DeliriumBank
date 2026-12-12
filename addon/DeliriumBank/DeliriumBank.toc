@@ -1,18 +1,25 @@
 ## Interface: 16001
 ## Title: Delirium Bank
 ## Notes: Sacs, coffres, commandes, partage sélectif de guilde et repérage des tissus.
-## Version: 2.0.3
+## Version: 2.1.0
+## OptionalDeps: TrainerSpells
 ## SavedVariables: DeliriumBankDB, DeliriumBankPrivate
 LocalModel.lua
 CraftModel.lua
 Settings.lua
 DeliriumBank.lua
+BugReport.lua
 Orders.lua
 Bags.lua
 Sharing.lua
 ClothData.lua
 SkinningData.lua
 Cloth.lua
+PetLearning.lua
+MailActions.lua
+MailRules.lua
+MailRulesUI.lua
+MailWorkspace.lua
 Mail.lua
 Crafts.lua
 CraftWithdraw.lua

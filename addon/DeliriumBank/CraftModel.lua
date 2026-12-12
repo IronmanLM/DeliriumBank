@@ -143,16 +143,16 @@ function ns.CraftSources(scope)
   if scope>=2 then
     add("Banque personnelle","bank",character.bank)
     local guild=GetGuildInfo and GetGuildInfo("player")
-    local db=DeliriumBankDB or {};local tabs=db.guild==guild and guild and db.guildTabs or {}
+    local db=DeliriumBankDB or {};local tabs=db.guild==guild and guild and (not db.guildKey or db.guildKey==ns.CurrentGuildKey()) and db.guildTabs or {}
     local ids={};for id in pairs(tabs)do ids[#ids+1]=id end;table.sort(ids,function(a,b)return tonumber(a)<tonumber(b)end)
     if #ids==0 then missing[#missing+1]="Banque de guilde" end
     for _,id in ipairs(ids)do add("Guilde · "..(tabs[id].name or ("Onglet "..id)),"guild",tabs[id])end
     if scope>=3 and guild then
-      local seen={};local shares=p.guildShares and p.guildShares[guild] or {}
+      local seen={};local shares=ns.GuildShareStore()
       local actors={};for key in pairs(shares)do actors[#actors+1]=key end;table.sort(actors)
       for _,key in ipairs(actors)do
         local share=shares[key];local actor=canonical(share.actor)
-        if actor~=canonical(ns.PlayerName) and not seen[actor] then
+        if actor~=canonical(ns.PlayerName) and not seen[actor] and ns.GuildShareVisible(share.actor)then
           seen[actor]=true
           for id,section in pairs(share.sections or {})do
             local bag=tonumber(id)

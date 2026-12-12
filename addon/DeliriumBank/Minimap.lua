@@ -2,9 +2,7 @@ local _, ns = ...
 ns = ns or DeliriumBankAPI
 local button
 local function preferences()
-  local private=ns.Private()
-  private.preferences=private.preferences or {}
-  return private.preferences
+  return ns.Preferences()
 end
 local function position(angle)
   -- Les gestionnaires de boutons peuvent déplacer l'icône dans leur propre tiroir.

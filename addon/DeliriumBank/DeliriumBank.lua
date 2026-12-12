@@ -3,7 +3,7 @@
 local _, ns = ...
 ns = ns or DeliriumBankAPI or {}
 DeliriumBankAPI = ns
-ns.Version = "2.0.3"
+ns.Version = "2.1.0"
 local TARGET = "Grandgourou Skippy"
 local GUILD = "Délirium"
 local active, contributor, bankOpen, guildOpen = false, false, false, false
@@ -145,20 +145,25 @@ for _, event in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_GUILD_UPDATE", "BAG_UPD
 for _, event in ipairs({"GUILDBANKFRAME_OPENED", "GUILDBANKFRAME_CLOSED", "GUILDBANKBAGSLOTS_CHANGED", "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE"}) do pcall(frame.RegisterEvent,frame,event) end
 frame:SetScript("OnEvent",function(_,event,interactionType)
   if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_GUILD_UPDATE" then
+    guildOpen=false
     local region = ({"US","KR","EU","TW","CN"})[call(GetCurrentRegion)]
     ns.PlayerName = identity()
     playerKey = region and (ns.PlayerName .. "-" .. region .. "@forever") or nil
     ns.PlayerKey = playerKey
-    contributor = region == "EU" and call(GetGuildInfo,"player") == GUILD
-    active = contributor and identity() == TARGET
+    contributor = ns.CurrentGuildKey()~=nil
+    active = region=="EU" and call(GetGuildInfo,"player")==GUILD and identity() == TARGET
     if contributor then
-    local who = TARGET .. "-" .. region .. "@forever"
+    local who = TARGET .. "-" .. (region or "UNKNOWN") .. "@forever"
     if type(DeliriumBankDB) ~= "table" or DeliriumBankDB.character ~= who then
       DeliriumBankDB = { schemaVersion = 1, character = who, guildTabs = {} }
     end
     DeliriumBankDB.guildTabs = DeliriumBankDB.guildTabs or {}
     local guild = call(GetGuildInfo,"player")
-    if DeliriumBankDB.guild ~= guild then DeliriumBankDB.guildTabs = {} end
+    local guildKey=ns.CurrentGuildKey()
+    local p=ns.Private();p.guildVaults=p.guildVaults or {}
+    if DeliriumBankDB.guildKey then p.guildVaults[DeliriumBankDB.guildKey]=DeliriumBankDB.guildTabs end
+    if DeliriumBankDB.guildKey~=guildKey and (DeliriumBankDB.guildKey or DeliriumBankDB.guild~=guild)then DeliriumBankDB.guildTabs=p.guildVaults[guildKey]or {} end
+    DeliriumBankDB.guildKey=guildKey
     DeliriumBankDB.guild = guild
     DeliriumBankDB.guildApi = type(GetGuildBankItemLink) == "function" and type(GetNumGuildBankTabs) == "function"
     diagnostics(event)
@@ -187,7 +192,7 @@ SlashCmdList.DELIRIUMBANK = function(command)
     if ns.ToggleUI then ns.ToggleUI(command=="crafts" and 6 or command=="courrier" and 5 or command=="config" and 4 or command == "commandes" and 3 or command == "coffres" and 2 or 1) end
     return
   end
-  if not contributor then print("Délirium : ce personnage doit appartenir à la guilde Délirium (EU)."); return end
+  if not contributor then print("Délirium : ce personnage doit appartenir à une guilde."); return end
   if command == "aide" or command == "help" then
     print("Délirium : /deliriumbank = fenêtre ; /deliriumbank commandes = bordereaux ; /deliriumbank etat = diagnostic. /reload enregistre le relevé.")
     return
