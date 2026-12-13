@@ -31,14 +31,13 @@ local function index()
   end
   for _,beast in ipairs(data.beasts)do byID[beast.id]=beast end
 end
-function ns.MissingPetAbilities(id)
+local function missing(spells)
   local result={}
   if not ns.PetLearningStatus()then return result end
   index()
-  local beast=byID[id];if not beast then return result end
   local known=TrainerSpells_Character.beastKnown
   local seen={}
-  for _,spell in ipairs(beast.spells or {})do
+  for _,spell in ipairs(spells or {})do
     local rank=ranks[spell];local learned=false
     -- A pet knowing a spell does not mean the hunter has learned it.
     for source,found in pairs(known)do
@@ -50,6 +49,64 @@ function ns.MissingPetAbilities(id)
   end
   table.sort(result,function(a,b)return a.spell<b.spell end)
   return result
+end
+function ns.MissingPetAbilities(id)
+  if not ns.PetLearningStatus()then return {}end
+  index()
+  return missing(byID[id]and byID[id].spells)
+end
+function ns.CurrentPetLearningAbilities()
+  if not ns.PetLearningStatus()or not UnitExists or not UnitExists("pet")then return {}end
+  local spells={}
+  local book=C_SpellBook
+  local bank=Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet
+  if book and book.HasPetSpells and book.GetSpellBookItemInfo and bank then
+    for i=1,book.HasPetSpells()or 0 do
+      local info=book.GetSpellBookItemInfo(i,bank)
+      if info and type(info.spellID)=="number"then spells[#spells+1]=info.spellID end
+    end
+  elseif HasPetSpells and GetSpellBookItemInfo then
+    for i=1,HasPetSpells()or 0 do
+      local _,id=GetSpellBookItemInfo(i,BOOKTYPE_PET or "pet")
+      if type(id)=="number"then spells[#spells+1]=id end
+    end
+  end
+  return missing(spells)
+end
+local petIcons={}
+local function updatePetPortrait()
+  for _,icon in ipairs(petIcons)do icon:Hide()end
+  -- Separate, non-secure frames: never change the pet frame or its click actions.
+  if not ns.Preferences().petLearningIcons or not hunter()or not PetFrame then return end
+  for i,row in ipairs(ns.CurrentPetLearningAbilities())do
+    local icon=petIcons[i]
+    if not icon then
+      icon=CreateFrame("Frame",nil,UIParent);petIcons[i]=icon
+      icon:SetSize(22,22)
+      icon.texture=icon:CreateTexture(nil,"OVERLAY");icon.texture:SetAllPoints()
+      icon.texture:SetTexCoord(.07,.93,.07,.93)
+      icon:SetScript("OnEnter",function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+        local info=C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(self.spell)
+        GameTooltip:SetText((info and info.name or "Compétence").." · Rang "..self.rank)
+        GameTooltip:AddLine("À apprendre par votre chasseur",1,.82,0)
+        GameTooltip:AddLine("Faites utiliser cette compétence à votre familier. L’icône disparaît quand l’apprentissage est confirmé.",1,1,1,true)
+        GameTooltip:Show()
+      end)
+      icon:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide()end end)
+    end
+    icon.spell=row.spell;icon.rank=row.rank
+    -- Happiness extends beyond PetFrame's rectangle on the Forever portrait.
+    -- Anchor after it when exposed; otherwise reserve its width plus a gap.
+    local happiness=PetFrameHappiness or PetFrame.Happiness or PetFrame.happiness
+    local anchor=happiness or PetFrame
+    local gap=happiness and 6 or 32
+    icon:ClearAllPoints();icon:SetPoint("LEFT",anchor,"RIGHT",gap+(i-1)*25,0)
+    local info=C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(row.spell)
+    icon.texture:SetTexture(info and info.iconID or 132164)
+    icon:SetShown(PetFrame:IsShown())
+  end
 end
 local function hide(plate)
   for _,icon in ipairs(plate and plate.deliriumPetLearning or {})do icon:Hide()end
@@ -77,6 +134,7 @@ local function update(unit)
 end
 function ns.RefreshPetLearning()
   ns.PetLearningError=nil
+  local ok,err=pcall(updatePetPortrait);if not ok then ns.PetLearningError=tostring(err)end
   for unit,plate in pairs(plates)do
     hide(plate)
     local ok,err=pcall(update,unit);if not ok then ns.PetLearningError=tostring(err)end
@@ -89,7 +147,7 @@ function ns.RefreshPetLearning()
   end
 end
 local events=CreateFrame("Frame")
-for _,event in ipairs({"NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","PLAYER_LOGIN","ADDON_LOADED","SPELLS_CHANGED","CHAT_MSG_SYSTEM","UNIT_FLAGS","UNIT_FACTION","PLAYER_TARGET_CHANGED"})do
+for _,event in ipairs({"NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","PLAYER_LOGIN","ADDON_LOADED","SPELLS_CHANGED","PET_BAR_UPDATE","UNIT_PET","CHAT_MSG_SYSTEM","UNIT_FLAGS","UNIT_FACTION","PLAYER_TARGET_CHANGED"})do
   if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid(event)then
     pcall(events.RegisterEvent,events,event)
   end

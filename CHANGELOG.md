@@ -1,3 +1,15 @@
+# Délirium Bank 2.1.1
+
+- Les compétences du familier actuel que le chasseur doit encore apprendre sont affichées près de son portrait. L’infobulle indique le nom, le rang et la marche à suivre.
+- Chaque icône disparaît lorsque TrainerSpells confirme l’apprentissage du rang par le chasseur. Posséder un familier connaissant la compétence ne suffit pas à la déclarer apprise.
+- Placement corrigé : les icônes apparaissent après celle de satiété, sans la recouvrir.
+- Actualisation lors du changement de familier et de ses compétences. L’affichage suit l’option « Compétences de bêtes manquantes » et nécessite TrainerSpells Forever.
+
+Validation : tests automatisés du grimoire moderne et ancien, des rangs appris, du changement de familier et de l’espacement ; présentation confirmée en jeu par Mikael.
+
+Mise à jour : **WowUp → Mes addons → Rechercher les mises à jour → Mettre à jour**, puis `/reload` dans WoW.
+
+
 # Délirium Bank 2.1.0
 
 - Courrier interactif : réception, recherche, lecture, réponse, récupération et préparation d’envois avec contacts, pièces jointes et champs Or/Argent/Cuivre. Bouton Délirium dans la boîte Blizzard et remplacement facultatif dans Configuration. Avec TSM, passer d’abord sur WoW UI.
