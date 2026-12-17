@@ -23,6 +23,25 @@ local function icon(parent,x,y,id)
 end
 local function setIcon(t,id)t.hit.itemID=id;t.hit:SetShown(id~=nil);t:SetTexture((C_Item and C_Item.GetItemIconByID and id and C_Item.GetItemIconByID(id))or 134400)end
 local function name(id)return ns.Text(ns.CraftItemName(id))end
+local function recipeTooltip(self)
+  local r=self.row.recipe
+  if not r or not GameTooltip then return end
+  GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+  GameTooltip:AddLine(ns.Text(r.name),1,.82,.35)
+  GameTooltip:AddLine("Pour 1 lot : "..(r.outputMin or 1).." objet(s) produit(s)",.85,.85,.85)
+  GameTooltip:AddLine(" ");GameTooltip:AddLine("Composants nécessaires",1,.82,.35)
+  for _,mat in ipairs(r.reagents or {})do
+    GameTooltip:AddLine((mat.count or 0).." × "..ns.Text(mat.name or ns.CraftItemName(mat.id)),1,1,1,true)
+  end
+  if #(r.reagents or {})==0 then GameTooltip:AddLine("Composants non relevés : actualise les recettes.",.85,.85,.85,true)end
+  GameTooltip:AddLine(" ");GameTooltip:AddLine("Matériel et installations",1,.82,.35)
+  if r.tools then
+    if #r.tools==0 then GameTooltip:AddLine("Aucun matériel supplémentaire indiqué par le jeu.",.85,.85,.85,true)
+    else for _,tool in ipairs(r.tools)do GameTooltip:AddLine(ns.Text(tool),1,1,1,true)end end
+  else GameTooltip:AddLine("Matériel non relevé : actualise les recettes de ce métier.",.85,.85,.85,true)end
+  if r.unsupported then GameTooltip:AddLine(r.unsupported,1,.55,.3,true)end
+  GameTooltip:Show()
+end
 local difficulties={optimal={"|cffff8040","+ · Orange : gain de compétence garanti pour une fabrication réussie.","+"},medium={"|cffffff00","! · Jaune : gain de compétence possible.","!"},easy={"|cff40c040","~ · Vert : faible chance de gagner un point.","~"},trivial={"|cff909090","- · Gris : aucun gain de compétence.","-"}}
 function ns.CraftDifficultyText(recipe)
   local d=difficulties[recipe.difficulty]
@@ -176,6 +195,9 @@ local function recipeRow(index)
   row=CreateFrame("Frame",nil,panel.list.content)
   row.check=CreateFrame("CheckButton",nil,row,"UICheckButtonTemplate");place(row.check,0,8,26,26)
   row.icon=icon(row,30,7);row.name=h.label(row,"",88,-4,208);row.yield=h.label(row,"",66,-25,230,"GameFontHighlightSmall")
+  row.nameHit=CreateFrame("Frame",nil,row);row.nameHit.row=row;row.nameHit:SetPoint("TOPLEFT",row,"TOPLEFT",88,-4);row.nameHit:SetSize(208,20);row.nameHit:EnableMouse(true)
+  row.nameHit:SetScript("OnEnter",recipeTooltip)
+  row.nameHit:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide()end end)
   row.difficulty=CreateFrame("Frame",nil,row);row.difficulty:SetPoint("TOPLEFT",row, "TOPLEFT",66,-4);row.difficulty:SetSize(14,18);row.difficulty:EnableMouse(true)
   row.difficulty.symbol=h.label(row.difficulty,"",0,0,14,"GameFontNormalLarge");row.difficulty.symbol:SetJustifyH("CENTER")
   tip(row.difficulty,"Progression du métier",function()local _,text=ns.CraftDifficultyText(row.recipe);return text end)
@@ -295,6 +317,7 @@ function ns.RenderCrafts()
     used=used+1;local r=rows[index];local row=recipeRow(used)
     if row.recipe and row.recipe.key~=r.key and row.quantity:HasFocus()then commit(row);row.quantity:ClearFocus()end
     row.recipe=r;row.automatic=automatic[r.key]~=nil;place(row,0,(index-1)*48,width,46)
+    row.nameHit:SetWidth(math.max(68,width-352))
     row.difficulty.symbol:SetText(ns.CraftDifficultyText(r))
     setIcon(row.icon,r.itemID);row.name:SetText(ns.Text(r.name));row.name:SetWidth(math.max(68,width-352));row.yield:SetWidth(math.max(90,width-330));row.yield:SetText((row.automatic and "Sous-recette · " or "")..ns.Text(r.profession).." · "..(r.outputMin or 1).." / lot")
     row.check:SetChecked(row.automatic or ns.CraftDraft()[r.key]~=nil);row.check:SetEnabled(not row.automatic and not r.unsupported)

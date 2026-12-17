@@ -8,6 +8,18 @@ local function call(fn,...)
 end
 local function itemID(link)return type(link)=="string" and tonumber(link:match("item:(%d+)")) or nil end
 local function spellID(link)return type(link)=="string" and tonumber(link:match("enchant:(%d+)") or link:match("spell:(%d+)")) or nil end
+local function captureTools(fn,index,focus)
+  if type(fn)~="function"and type(focus)~="function"then return nil end
+  local rows,seen={},{}
+  local function add(value)if type(value)=="string"and value~=""and not seen[value]then seen[value]=true;rows[#rows+1]=value end end
+  if type(fn)=="function"then
+    local values={pcall(fn,index)}
+    if not values[1]then return nil end
+    for i=2,#values do add(values[i])end
+  end
+  if type(focus)=="function"then local ok,value=pcall(focus,index);if not ok then return nil end;add(value)end
+  return rows
+end
 local function store()
   if not ns.PlayerKey then return {recipes={},scans={}} end
   local p=ns.Private();p.characters[ns.PlayerKey]=p.characters[ns.PlayerKey] or {name=ns.PlayerName}
@@ -52,6 +64,10 @@ function ns.CaptureCrafts()
         local link=call(C.GetRecipeItemLink,id)
         local r={key="modern:"..id,spellID=id,mode="modern",profession=profession,name=info.name or ("Recette #"..id),itemID=itemID(link),reagents={},observedAt=GetServerTime()}
         r.difficulty=({[0]="optimal",[1]="medium",[2]="easy",[3]="trivial"})[info.relativeDifficulty]
+        local requirements=call(C.GetRecipeRequirements,id)
+        if type(requirements)=="table"then
+          r.tools={};for _,requirement in ipairs(requirements)do if type(requirement.name)=="string"then r.tools[#r.tools+1]=requirement.name end end
+        end
         if not schematic then r.incomplete=true;r.unsupported="Détails de recette non chargés : rouvre le métier."
         else
           r.outputMin=math.max(1,tonumber(schematic.quantityMin) or 1)
@@ -85,6 +101,8 @@ function ns.CaptureCrafts()
         local spell=spellID(call(craft and GetCraftRecipeLink or GetTradeSkillRecipeLink,index))
         local r={key=(craft and "craft:" or "trade:")..profession..":"..(spell or name),spellID=spell,mode=craft and "craft" or "trade",profession=profession,name=name,itemID=itemID(link),reagents={},observedAt=GetServerTime()}
         r.difficulty=kind
+        if craft then r.tools=captureTools(GetCraftTools,index,GetCraftSpellFocus)
+        else r.tools=captureTools(GetTradeSkillTools,index)end
         r.outputMin,r.outputMax=call(craft and GetCraftNumMade or GetTradeSkillNumMade,index)
         r.outputMin=math.max(1,tonumber(r.outputMin) or 1);r.outputMax=math.max(r.outputMin,tonumber(r.outputMax) or r.outputMin)
         local total=call(craft and GetCraftNumReagents or GetTradeSkillNumReagents,index)

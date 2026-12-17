@@ -80,6 +80,23 @@ function ns.PlanCraft(recipe, batches, recipes, sources, recursive)
 end
 
 function ns.PlanCraftSelection(selections,recipes,sources,recursive)
+  -- Prefer a complete local chain over ready-made intermediates in a bank.
+  -- Keep source indices stable for the withdrawal UI.
+  if recursive then
+    local localSources,hasRemote={},false
+    for i,source in ipairs(sources or {})do
+      local copy=clone(source)
+      if source.kind~="bags" then
+        if next(source.items or {})then hasRemote=true end
+        copy.items={}
+      end
+      localSources[i]=copy
+    end
+    if hasRemote then
+      local localPlan=ns.PlanCraft({key="selection",name="Sélection",selections=selections},1,recipes,localSources,true)
+      if localPlan and localPlan.feasible then return localPlan end
+    end
+  end
   return ns.PlanCraft({key="selection",name="Sélection",selections=selections},1,recipes,sources,recursive)
 end
 

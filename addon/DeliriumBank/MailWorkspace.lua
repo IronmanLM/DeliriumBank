@@ -36,7 +36,7 @@ function ns.CreateMailWorkspace(parent,helpers)
   panel.native=h.button(panel,"Boîte Blizzard",0,0,126,function()
     if not ns.MailSessionReady()then status(nil,"Ouvre d’abord une boîte aux lettres, hors combat.");return end
     bypass=true;manualSession=nil;ns.RestoreMailFrame();if MailFrame and MailFrame.Show then MailFrame:Show()end
-    if ns.CloseUI then ns.CloseUI(false)end
+    if ns.CloseMailWindow then ns.CloseMailWindow()end
   end)
   panel.search=edit(panel,"DeliriumBankMailSearch",6,-120,400)
   panel.search:SetScript("OnTextChanged",function()if mode=="inbox"then ns.RenderMail()end end)
@@ -278,7 +278,7 @@ events:SetScript("OnEvent",function(_,event)
   ns.InstallNativeMailSwitch()
   if event=="PLAYER_REGEN_ENABLED"and not ns.MailSessionReady()then ns.RestoreMailFrame()end
   if event=="MAIL_SHOW"then bypass=nil;claimed=nil;manualSession=nil
-  elseif event=="MAIL_CLOSED"then claimed=nil;manualSession=nil;ns.RestoreMailFrame();if panel and panel~=""then panel.review=nil;panel.detail=nil;if mode=="read"or mode=="confirm"then mode="inbox"end end end
+  elseif event=="MAIL_CLOSED"then claimed=nil;manualSession=nil;ns.RestoreMailFrame();if ns.CloseMailWindow then ns.CloseMailWindow()end;if panel and panel~=""then panel.review=nil;panel.detail=nil;if mode=="read"or mode=="confirm"then mode="inbox"end end end
   C_Timer.After(0.2,function()if event~="MAIL_CLOSED"then replace()end;if ns.RenderMail then ns.RenderMail()end end)
 end)
 ns.InstallNativeMailSwitch()

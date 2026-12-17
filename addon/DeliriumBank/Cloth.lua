@@ -52,6 +52,8 @@ function ns.SetClothMinimum(value)
   return true
 end
 local function npcID(guid)
+  -- GUIDs can be secret even outside combat. Never inspect a secret string.
+  if issecretvalue and issecretvalue(guid) then return end
   if type(guid)~="string" then return end
   local kind,id=guid:match("^([^-]+)%-[^-]*%-[^-]*%-[^-]*%-[^-]*%-(%d+)%-")
   if kind=="Creature" or kind=="Vehicle" then return tonumber(id)end

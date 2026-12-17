@@ -447,6 +447,13 @@ local cv='0';C_CVar={GetCVar=function()return cv end,SetCVar=function(_,value)cv
 local state,hidden=DeliriumBankAPI.ClothStatus();assert(hidden and state:find('masquées'),'activation distincte des barres masquées')
 DeliriumBankAPI.ShowEnemyNameplates();assert(cv=='1' and not select(2,DeliriumBankAPI.ClothStatus()),'affichage des barres à la demande')
 mockUnits.target=mockUnits.nameplate1;assert(DeliriumBankAPI.ClothTargetStatus():find('1 tissu'),'diagnostic de la cible connue')
+local publicGuid=mockUnits.target.guid
+local oldSecret=issecretvalue
+issecretvalue=function(value)return value==publicGuid end
+assert(DeliriumBankAPI.ClothTargetStatus():find('Ciblez'),'GUID secret ignoré dans le diagnostic de configuration')
+DeliriumBankAPI.RefreshClothIcons()
+assert(not plate.deliriumCloth[1].shown and not DeliriumBankAPI.ClothError,'GUID secret masque les icônes sans erreur')
+issecretvalue=oldSecret
 DeliriumBankAPI.RefreshClothIcons();assert(plate.deliriumCloth[1].texture==12589 and plate.deliriumCloth[1].shown,'lin de la base externe sur PNJ hostile connu')
 assert(DeliriumBankAPI.SetClothMinimum(30));assert(plate.deliriumCloth[1].shown,'30,85 % atteint un seuil de 30 %')
 assert(DeliriumBankAPI.SetClothMinimum(31));assert(not plate.deliriumCloth[1].shown,'30,85 % est masqué avec un seuil de 31 %')
@@ -513,23 +520,23 @@ assert(bindings.OPENALLBAGS[1]=='SHIFT-B','aucun raccourci enregistré modifié'
 `);
 const mailClient=client('Lecteur Courrier');
 mailClient.run(`
-SlashCmdList.DELIRIUMBANK('courrier');assert(DeliriumBankWindow:IsShown())
+DeliriumBankAPI.OpenMailWindow();assert(DeliriumBankMailWindow:IsShown() and not DeliriumBankWindow:IsShown())
 local panel=DeliriumBankMailScroll.parent
 assert(not mailChecks,'aucune requête serveur hors boîte')
-SlashCmdList.DELIRIUMBANK('')
+DeliriumBankAPI.CloseMailWindow();SlashCmdList.DELIRIUMBANK('')
 mockNewMail=true;mockMailSenders={'Alice','Hôtel des ventes'};fire('UPDATE_PENDING_MAIL');flush()
 assert(DeliriumBankPrivate.characters[DeliriumBankAPI.PlayerKey].mail==nil,'notification ne devient pas un faux relevé vide')
 local badge;for _,frame in ipairs(frames)do if frame.icon and frame.icon.texture==133469 then badge=frame.badge end end
 assert(badge and badge:GetText():find('!',1,true),'indicateur de courrier en attente')
 local mailNav;for _,frame in ipairs(frames)do if frame.badge==badge then mailNav=frame end end
 assert(mailNav.mailGlow.shown and mailNav.icon.vertexColor[3]==0.30,'icône mise en surbrillance à la notification')
-SlashCmdList.DELIRIUMBANK('courrier')
+DeliriumBankAPI.OpenMailWindow()
 assert(not mailNav.mailGlow.shown and badge:GetText()=='','ouvrir Courrier acquitte la nouvelle arrivée')
 assert(DeliriumBankPrivate.characters[DeliriumBankAPI.PlayerKey].mailNotice.pending,'les lettres restent non lues après consultation de l’onglet')
 assert(DeliriumBankMailScroll.rows[1].money:GetText()=='Montant inconnu' and DeliriumBankMailScroll.rows[2].sender:GetText()=='Hôtel des ventes','expéditeurs annoncés visibles sans visiter la boîte')
-SlashCmdList.DELIRIUMBANK('');DeliriumBankAPI.ReadMailNotice();assert(not mailNav.mailGlow.shown,'une simple actualisation de courrier non lu ne réactive pas la couleur')
+DeliriumBankAPI.CloseMailWindow();SlashCmdList.DELIRIUMBANK('');DeliriumBankAPI.ReadMailNotice();assert(not mailNav.mailGlow.shown,'une simple actualisation de courrier non lu ne réactive pas la couleur')
 clock=clock+5;fire('UPDATE_PENDING_MAIL');flush();assert(mailNav.mailGlow.shown,'une nouvelle notification du même expéditeur réactive la couleur')
-SlashCmdList.DELIRIUMBANK('courrier')
+DeliriumBankAPI.OpenMailWindow()
 
 mockNewMail=false;mockMailRows={{sender='Alice',subject='Vente de cuir',money=50809,read=nil},{sender='Bob',subject='Commande',cod=20000,read=1,attachments=1}}
 fire('MAIL_INBOX_UPDATE');flush()
@@ -554,6 +561,7 @@ mailIsOpen=true;fire('MAIL_SHOW');fire('MAIL_INBOX_UPDATE');flush()
 assert(#DeliriumBankPrivate.characters[DeliriumBankAPI.PlayerKey].mail.messages==0,'boîte réellement vide efface les anciennes lettres')
 fire('MAIL_CLOSED');mailIsOpen=false
 local emptySnapshot=DeliriumBankPrivate.characters[DeliriumBankAPI.PlayerKey].mail
+DeliriumBankAPI.OpenMailWindow()
 local stamp=emptySnapshot.observedAt;clock=clock+10
 mockNewMail=true;mockMailSenders={'Nouveau membre'};fire('UPDATE_PENDING_MAIL');flush()
 assert(DeliriumBankMailScroll.rows[1]:IsShown() and DeliriumBankMailScroll.rows[1].sender:GetText()=='Nouveau membre','notification affichée même après un relevé de boîte vide')
@@ -699,7 +707,18 @@ function MailFrame:IsMouseEnabled()return self.mouse end
 function MailFrame:EnableMouse(value)self.mouse=value end
 CloseMail=function()error('fermer la session courrier est interdit pour masquer le panneau')end
 mailIsOpen=true;mockMailRows={};fire('MAIL_SHOW');fire('MAIL_INBOX_UPDATE');flush()
+DeliriumBankAPI.OpenBagWindow()
 DeliriumBankAPI.SetMailReplacement(true)
+assert(DeliriumBankAPI.IsBagWindowShown()and DeliriumBankMailWindow:IsShown(),'courrier indépendant et sacs ouverts simultanément')
+assert(DeliriumBankMailWindow.parent==UIParent and DeliriumBankMailScroll.parent.parent==DeliriumBankMailWindow,'aucun parent commun masqué par les onglets')
+DeliriumBankAPI.ToggleUI(4);assert(DeliriumBankMailWindow:IsShown(),'changer de rubrique ne masque pas le courrier')
+DeliriumBankAPI.CloseUI(false);assert(DeliriumBankMailWindow:IsShown(),'fermer la fenêtre principale conserve le courrier')
+DeliriumBankAPI.OpenBagWindow()
+DeliriumBankMailWindow.mockLeft=90;DeliriumBankMailWindow.mockTop=600
+DeliriumBankMailWindow.scripts.OnDragStop(DeliriumBankMailWindow)
+assert(DeliriumBankAPI.Preferences().mailWindowPosition.x==90,'position propre au courrier')
+DeliriumBankMailWindow:SetSize(800,720);DeliriumBankMailResizeGrip.scripts.OnMouseDown(nil,'LeftButton');DeliriumBankMailResizeGrip.scripts.OnMouseUp()
+assert(DeliriumBankAPI.Preferences().mailWindowWidth==800 and DeliriumBankAPI.Preferences().mailWindowHeight==720,'taille courrier mémorisée séparément')
 assert(MailFrame:IsShown()and MailFrame.alpha==0 and MailFrame.mouse==false,'masque l’affichage sans fermer la session native')
 assert(DeliriumBankAPI.MailSessionReady(),'actions disponibles après remplacement')
 local checks=mailChecks
@@ -708,7 +727,8 @@ assert(mailChecks==checks,'actualisations ne réouvrent pas l’onglet et ne bou
 local panel=DeliriumBankMailScroll.parent
 panel.native.scripts.OnClick()
 assert(MailFrame.alpha==.7 and MailFrame.mouse==true,'bouton natif restitue alpha et souris')
-assert(not DeliriumBankWindow:IsShown(),'retour natif ferme la fenêtre Délirium')
+assert(not DeliriumBankMailWindow:IsShown(),'retour natif ferme uniquement le courrier')
+assert(DeliriumBankAPI.IsBagWindowShown(),'retour natif laisse les sacs ouverts')
 fire('MAIL_INBOX_UPDATE');flush();assert(MailFrame.alpha==.7,'accès natif conservé jusqu’à fermeture de la boîte')
 fire('MAIL_CLOSED');mailIsOpen=false
 DeliriumBankAPI.SetMailReplacement(false)
@@ -726,6 +746,7 @@ assert(scroll:GetVerticalScroll()==math.max(0,scroll.content:GetHeight()-scroll:
 scroll.scripts.OnMouseWheel(scroll,100);assert(scroll:GetVerticalScroll()==0,'molette bornée au début du formulaire')
 panel.native.scripts.OnClick();assert(MailFrame.alpha==.7,'retour natif après bascule manuelle')
 fire('MAIL_CLOSED');mailIsOpen=false
+assert(not DeliriumBankMailWindow:IsShown()and DeliriumBankAPI.IsBagWindowShown(),'fermeture serveur ferme seulement le courrier')
 `);
 const combatWindow=client('Combat Persistance');
 combatWindow.run(`
@@ -1038,7 +1059,7 @@ local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
 DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankAPI.Preferences().bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.1.1','diagnostic enregistré au reload')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.1.2','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
 local firstError=DeliriumBankPrivate.bagSecurityError
 assert(firstError.version==DeliriumBankAPI.Version and firstError.combat==false,'version et combat enregistrés au moment du blocage')
@@ -1247,11 +1268,12 @@ C_TradeSkillUI={
   return{quantityMin=200,quantityMax=200,reagentSlotSchematics={{reagentType=0,quantityRequired=1,reagents={{itemID=1}}},{reagentType=1,required=false,quantityRequired=1,reagents={{itemID=999}}}}}
  end,
  IsTradeSkillLinked=function()return linked end,
- GetRecipeRequirements=function()return{}end,
+ GetRecipeRequirements=function()return{{name='Enclume',met=true}}end,
  CraftRecipe=function(id,quantity)assert(id==101 and quantity==1);nativeCalls=nativeCalls+1 end
 }
 fire('TRADE_SKILL_SHOW');flush()
 assert(ns.CraftStore().recipes['modern:101'].outputMin==200)
+assert(ns.CraftStore().recipes['modern:101'].tools[1]=='Enclume','matériel capturé avec la recette')
 assert(ns.CraftStore().recipes['modern:101'].difficulty=='optimal' and ns.CraftStore().recipes['modern:104'].difficulty=='trivial','difficulté capturée depuis le métier')
 assert(ns.CraftDifficultyText({difficulty='optimal'}):find('ffff8040',1,true) and ns.CraftDifficultyText({difficulty='trivial'}):find('909090',1,true),'marqueurs orange et gris')
 local symbols={}
@@ -1487,7 +1509,76 @@ local firstStep=clothJob.steps[1];ns.CurrentCraftPlan()
 assert(clothJob.steps[1]==firstStep and firstStep.completed==1,'la mise à jour conserve une fabrication commencée')
 ns.CraftStore().job=nil
 assert(ns.NewCraftSelection(true) and ns.CraftStore().job.raw[14047]==10,'deux rouleaux présents dès la sélection : dix étoffes seulement')
+-- Mixed existing intermediates + newly crafted ones: execute the entire chain.
+clothStock={[14048]=2,[14047]=10,[8170]=2,[14341]=1,[2605]=1}
+ns.CraftStore().job=nil;assert(ns.NewCraftSelection(true))
+local mixedJob=ns.CraftStore().job
+assert(ns.CurrentCraftPlan().ready and mixedJob.steps[1].batches==2)
+for i=1,2 do
+ clothStock[14047]=clothStock[14047]-5;clothStock[14048]=clothStock[14048]+1
+ ns.CraftRecordBatchSuccess(mixedJob,1)
+ assert(ns.CurrentCraftPlan().ready,'les étoffes consommées ne bloquent pas le plan mixte')
+end
+local mixedPlan=ns.CurrentCraftPlan()
+assert(mixedPlan.steps[1].recipe.key==pouch.key and #mixedPlan.completedSteps==1,'la recette finale suit les sous-recettes terminées')
+assert(ns.CraftStepReadiness(mixedPlan.steps[1].index),'deux rouleaux existants et deux fabriqués autorisent le produit final')
+clothStock[14048]=0;clothStock[8170]=0;clothStock[14341]=0;clothStock[2605]=0
+ns.CraftRecordBatchSuccess(mixedJob,mixedPlan.steps[1].index)
+assert(ns.CurrentCraftPlan().done and ns.CurrentCraftPlan().ready,'plus de ressources réclamées après consommation finale')
+-- Reported leather conversion: 45 scraps, five final crafts, then manual
+-- conversion during an already-started job must not leave the old scrap bill.
+local leather=recipe('modern:2881',2318,'Cuir léger',{{id=2934,count=3}},1)
+local patch=recipe('modern:2152',2304,'Renfort léger',{{id=2318,count=1}},1)
+ns.CraftStore().recipes={[leather.key]=leather,[patch.key]=patch};ns.CraftStore().draft={[patch.key]=5};ns.CraftStore().job=nil
+local leatherStock={[2934]=45}
+ns.CraftSources=function()return {{kind='bags',items=leatherStock}},{} end
+assert(ns.NewCraftSelection(true));local leatherJob=ns.CraftStore().job
+assert(leatherJob.steps[1].batches==5 and leatherJob.raw[2934]==15,'45 lanières financent les cinq cuirs, sans cuir prêt exigé')
+leatherStock[2934]=42;leatherStock[2318]=1;ns.CraftRecordBatchSuccess(leatherJob,1)
+local firstLeatherStep=leatherJob.steps[1];assert(ns.CurrentCraftPlan().ready)
+leatherStock[2934]=0;leatherStock[2318]=15 -- player converted the rest manually
+local busy=true;ns.CraftIsPending=function()return busy end
+ns.CurrentCraftPlan();assert(leatherJob.steps[1]==firstLeatherStep and firstLeatherStep.batches==5,'aucune réécriture durant une fabrication active')
+busy=false;local leatherPlan=ns.CurrentCraftPlan()
+assert(leatherPlan.ready and not leatherPlan.missing[2318]and not leatherJob.raw[2934],'cuirs fabriqués remplacent les lanières devenues inutiles sans relancer le plan')
+assert(leatherPlan.steps[1].recipe.key==patch.key and leatherPlan.steps[1].batches==5,'accès immédiat aux cinq fabrications finales')
+assert(firstLeatherStep.completed==1 and firstLeatherStep.batches==1 and #leatherPlan.completedSteps==1,'historique du cuir confirmé conservé sans inventer des succès manuels')
+local finalIndex=leatherPlan.steps[1].index
+for i=1,5 do
+ leatherStock[2318]=leatherStock[2318]-1;ns.CraftRecordBatchSuccess(leatherJob,finalIndex)
+ local live=ns.CurrentCraftPlan();assert(live.ready)
+ if i<5 then assert(live.steps[1].batches==5-i,'seuls les lots finaux restants sont planifiés')end
+end
+assert(ns.CurrentCraftPlan().done and leatherJob.completed==5,'objectif final conservé après recalcul')
+-- Fully automated conversion with the same initial stock.
+leatherStock={[2934]=45};ns.CraftStore().job=nil;ns.CraftStore().draft={[patch.key]=5};assert(ns.NewCraftSelection(true));leatherJob=ns.CraftStore().job
+for i=1,5 do
+ local step=ns.CurrentCraftPlan().steps[1]
+ leatherStock[2934]=leatherStock[2934]-3;leatherStock[2318]=(leatherStock[2318]or 0)+1
+ ns.CraftRecordBatchSuccess(leatherJob,step.index)
+end
+leatherPlan=ns.CurrentCraftPlan();assert(leatherPlan.steps[1].recipe.key==patch.key and ns.CraftStepReadiness(leatherPlan.steps[1].index),'cinq cuirs automatiquement fabriqués utilisables par la recette finale')
 -- Le filtre ne change ni les sélections ni les stocks réservés.
+local copper=recipe('modern:2657',2840,'Fonte du cuivre',{{id=2770,count=1}},1)
+local tin=recipe('modern:3304',3576,'Fonte de l’étain',{{id=2771,count=1}},1)
+local bronze=recipe('modern:2659',2841,'Fonte du bronze',{{id=2840,count=1},{id=3576,count=1}},2)
+local bronzeBook={[copper.key]=copper,[tin.key]=tin,[bronze.key]=bronze}
+local bronzeStock={[2840]=3,[2770]=85,[2771]=15}
+ns.CraftStore().recipes=bronzeBook;ns.CraftStore().draft={[bronze.key]=30};ns.CraftStore().job=nil
+ns.CraftSources=function(scope)return scope==1 and {{kind='bags',items=bronzeStock}} or {{kind='bags',items=bronzeStock},{kind='bank',items={[2840]=100}}},{} end
+assert(ns.NewCraftSelection(true));local bronzeJob=ns.CraftStore().job
+local bronzePlan=ns.CurrentCraftPlan()
+assert(bronzePlan.ready and bronzeJob.raw[2840]==3 and bronzeJob.raw[2770]==12 and bronzeJob.raw[2771]==15,'bronze : trois barres existantes et douze minerais préférés aux barres en banque')
+assert(#bronzePlan.withdrawals==1 and bronzePlan.withdrawals[1].kind=='bags','aucun retrait inutile si les sacs suffisent')
+local copperStep=bronzePlan.steps[1]
+assert(copperStep.recipe.key==copper.key and copperStep.batches==12)
+bronzeStock[2770]=84;bronzeStock[2840]=4;ns.CraftRecordBatchSuccess(bronzeJob,copperStep.index)
+assert(ns.CurrentCraftPlan().ready and ns.CurrentCraftPlan().steps[1].batches==11,'mélange actualisé après première fonte')
+bronzeStock[2770]=0
+bronzePlan=ns.CurrentCraftPlan()
+assert(not bronzePlan.ready and not bronzePlan.missing[2840],'repli sur la banque lorsque les minerais des sacs ne suffisent plus')
+local direct=ns.PlanCraftSelection({{key=bronze.key,batches=15}},bronzeBook,{{kind='bags',items=bronzeStock},{kind='bank',items={[2840]=100,[3576]=100}}},false)
+assert(direct.feasible and #direct.steps==1,'mode sans sous-recettes conservé')
 ns.CraftStore().recipes={};ns.CraftStore().draft={};ns.CraftStore().job=nil
 for i,kind in ipairs({'optimal','medium','easy','trivial','unknown'})do local r=recipe('filter:'..i,20000+i,'Filtre '..i,{{id=1,count=1}},1);r.difficulty=kind~='unknown' and kind or nil;ns.CraftStore().recipes[r.key]=r end
 ns.CraftStore().draft['filter:1']=1;ns.OpenCraftWindow();craftPanel.SetView('recipes');craftPanel.search:SetText('')
@@ -1500,5 +1591,16 @@ end
 craftPanel.difficultyFilter.scripts.OnClick(craftPanel.difficultyFilter)
 local all=craftPanel.difficultyFilter.menu.rows[1];all.scripts.OnClick(all,'LeftButton',false)
 assert(craftPanel.list.content:GetHeight()==240,'retour à toutes les difficultés')
+local row=craftPanel.list.rows[1]
+row.recipe.reagents={{id=1,count=4,name='Étoffe de lin'}};row.recipe.tools={'Métier à tisser','Kit de couture'}
+row.nameHit.scripts.OnEnter(row.nameHit)
+local text=table.concat(GameTooltip.lines,'\\n')
+assert(text:find('4 × Étoffe de lin',1,true)and text:find('Métier à tisser',1,true)and text:find('Kit de couture',1,true),'infobulle nom : composants et matériel requis')
+assert(text:find('Pour 1 lot',1,true),'quantités explicitement par lot')
+row.nameHit.scripts.OnLeave();assert(not GameTooltip.shown,'infobulle masquée en quittant le nom')
+row.recipe.tools=nil;row.nameHit.scripts.OnEnter(row.nameHit)
+assert(table.concat(GameTooltip.lines,'\\n'):find('Matériel non relevé',1,true),'ancien relevé ne prétend pas ne nécessiter aucun outil')
+row.recipe.tools={};row.nameHit.scripts.OnEnter(row.nameHit)
+assert(table.concat(GameTooltip.lines,'\\n'):find('Aucun matériel supplémentaire indiqué',1,true),'recette sans matériel distinguée du matériel inconnu')
 `);
 console.log('Crafts : lots, chaînes, surplus, ressources communes, cycles, sources sans doublons, relevé Forever privé, étapes manuelles et succès réels.');

@@ -1,6 +1,6 @@
 local _, ns = ...
 ns = ns or DeliriumBankAPI
-local ui, selectedOrder, draft
+local ui, selectedOrder, draft,mailWindow
 local names = { OPEN = "À prendre", TAKEN = "En fabrication", DEPOSITED = "Dépôt déclaré", CLOSED = "Réception validée", CANCELLED = "Annulée" }
 local function label(parent, text, x, y, width, font)
   local f = parent:CreateFontString(nil,"OVERLAY",font or "GameFontHighlight")
@@ -220,6 +220,47 @@ showOrderMode = function(mode)
   ui.boardButton:SetEnabled(mode ~= "board"); ui.draftButton:SetEnabled(mode ~= "draft")
   if mode == "draft" then loadDraft(); renderDraft() else renderOrders() end
 end
+local function createMailWindow()
+  local prefs=ns.Preferences()
+  local f=CreateFrame("Frame","DeliriumBankMailWindow",UIParent,"BackdropTemplate");mailWindow=f
+  f:SetSize(math.max(680,math.min(1200,tonumber(prefs.mailWindowWidth)or 740)),math.max(540,math.min(1000,tonumber(prefs.mailWindowHeight)or 650)))
+  f:SetResizable(true);f:SetResizeBounds(680,540,math.max(680,UIParent:GetWidth()-24),math.max(540,UIParent:GetHeight()-24))
+  f:SetClampedToScreen(true);f:SetFrameStrata("DIALOG");f:EnableMouse(true);f:SetMovable(true);f:RegisterForDrag("LeftButton")
+  f:SetBackdrop({bgFile="Interface\\Tooltips\\UI-Tooltip-Background",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",tile=true,tileSize=16,edgeSize=16,insets={left=5,right=5,top=5,bottom=5}})
+  f:SetBackdropColor(.035,.045,.065,.98);f:SetBackdropBorderColor(.55,.42,.18)
+  local pos=prefs.mailWindowPosition
+  if type(pos)=="table"and type(pos.x)=="number"and type(pos.y)=="number"and pos.x==pos.x and pos.y==pos.y and math.abs(pos.x)<1000000 and math.abs(pos.y)<1000000 then
+    f:SetPoint("TOPLEFT",UIParent,"TOPLEFT",pos.x,pos.y)
+  else f:SetPoint("TOPLEFT",UIParent,"TOPLEFT",32,-90)end
+  f.content=CreateFrame("Frame",nil,f);f.content:SetPoint("TOPLEFT",20,-38)
+  label(f,"Délirium · Courrier",20,-12,400,"GameFontNormalLarge")
+  local close=CreateFrame("Button","DeliriumBankMailClose",f,"UIPanelCloseButton");close:SetPoint("TOPRIGHT",-4,-4)
+  close:SetScript("OnClick",function()ns.CloseMailWindow(true)end)
+  f.savePosition=function()
+    local left,top=f:GetLeft(),f:GetTop()
+    if left and top then ns.Preferences().mailWindowPosition={x=left,y=top-UIParent:GetHeight()}end
+  end
+  f:SetScript("OnDragStart",function(self)if not InCombatLockdown or not InCombatLockdown()then self:StartMoving()end end)
+  f:SetScript("OnDragStop",function(self)self:StopMovingOrSizing();self.savePosition()end)
+  ns.CreateMailPanel(f.content,{label=label,button=button,scroll=scroll})
+  f.layout=function()
+    local w,h=f:GetWidth()-40,f:GetHeight()-60
+    f.content:SetSize(w,h);ns.ResizeMail(w,h)
+  end
+  local grip=CreateFrame("Button","DeliriumBankMailResizeGrip",f)
+  grip:SetSize(22,22);grip:SetPoint("BOTTOMRIGHT",-4,4)
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  grip:SetScript("OnMouseDown",function(_,mouse)if mouse=="LeftButton"and not(InCombatLockdown and InCombatLockdown())then f:StartSizing("BOTTOMRIGHT");f.resizing=true end end)
+  grip:SetScript("OnMouseUp",function()
+    if not f.resizing then return end
+    f:StopMovingOrSizing();f.resizing=nil;f.layout();f.savePosition()
+    local p=ns.Preferences();p.mailWindowWidth=math.floor(f:GetWidth());p.mailWindowHeight=math.floor(f:GetHeight())
+  end)
+  f:SetScript("OnSizeChanged",function()f.layout()end)
+  f:Hide();f.layout()
+  return f.content
+end
 local function create()
   ui = CreateFrame("Frame","DeliriumBankWindow",UIParent,"BackdropTemplate")
   local preferences=ns.Preferences()
@@ -248,7 +289,7 @@ local function create()
   local ordersButton = navIcon(ui,"Bordereaux de commande",134939,120,function() ui.selectTab(3) end)
   local craftsButton=navIcon(ui,"Mes crafts","Interface\\Icons\\INV_SideTab_Professions_c60",224,function()ui.selectTab(6)end)
   local configButton=navIcon(ui,"Configuration",134063,276,function()ui.selectTab(4)end)
-  local mailButton=navIcon(ui,"Courrier",133469,172,function()ui.selectTab(5)end)
+  local mailButton=navIcon(ui,"Courrier",133469,172,function()ns.ToggleUI(5)end)
   ui.closeButton=navIcon(ui,"Fermer", "Interface\\Buttons\\UI-Panel-MinimizeButton-Up",328,function()
     if GameTooltip then GameTooltip:Hide()end
     ns.CloseUI()
@@ -266,8 +307,7 @@ local function create()
     mailButton.tooltipText=pending and "Courrier · nouveau message arrivé" or "Courrier"
   end
   ns.UpdateMailBadge()
-  ui.mail=CreateFrame("Frame",nil,ui);ui.mail:SetPoint("TOPLEFT",84,-16)
-  ns.CreateMailPanel(ui.mail,{label=label,button=button,scroll=scroll})
+  ui.mail=createMailWindow()
   ui.crafts=CreateFrame("Frame",nil,ui);ui.crafts:SetPoint("TOPLEFT",84,-16)
   ns.CreateCraftPanel(ui.crafts,{label=label,button=button,edit=edit,scroll=scroll})
   ui.config=CreateFrame("Frame",nil,ui);ui.config:SetPoint("TOPLEFT",84,-16)
@@ -333,6 +373,7 @@ local function create()
   ui.composerHint=label(ui.composer,"Seul « Publier dans la guilde » partage le bordereau. Aucun envoi vers Discord.",0,-428,880,"GameFontHighlightSmall")
   ui.status = label(ui,"",24,-618,905,"GameFontHighlightSmall")
   ui.selectTab = function(index)
+    if index==5 then ns.OpenMailWindow();return end
     if InCombatLockdown and InCombatLockdown() and ui.IsProtected and ui:IsProtected() then return end
     if ns.ClaimBagReplacement then ns.ClaimBagReplacement()end
     local previous=ui.tab
@@ -344,7 +385,7 @@ local function create()
       ui:SetHeight(math.max(540,math.min(maxH,tonumber(ns.Preferences().windowHeight) or 640)))
       ui.applyLayout()
     end
-    ui.bags:SetShown(index==1); ui.summary:SetShown(index==2); ui.orders:SetShown(index==3);ui.config:SetShown(index==4);ui.mail:SetShown(index==5);ui.crafts:SetShown(index==6)
+    ui.bags:SetShown(index==1); ui.summary:SetShown(index==2); ui.orders:SetShown(index==3);ui.config:SetShown(index==4);ui.crafts:SetShown(index==6)
     bagsButton:Select(index==1); summaryButton:Select(index==2); ordersButton:Select(index==3);configButton:Select(index==4);mailButton:Select(index==5);craftsButton:Select(index==6); status("")
     if index == 1 then ns.RenderBags(); if not ns.BagRenderError then ns.CloseNativeBags() end
     elseif index == 2 then renderSummary()
@@ -359,11 +400,10 @@ local function create()
     ui.layoutDeferred=nil
     local width,height=ui:GetWidth()-108,ui:GetHeight()-60
     ui.rail:SetSize(62,ui:GetHeight()-16)
-    for _,p in ipairs({ui.bags,ui.summary,ui.orders,ui.config,ui.mail,ui.crafts})do p:SetSize(width,height)end
+    for _,p in ipairs({ui.bags,ui.summary,ui.orders,ui.config,ui.crafts})do p:SetSize(width,height)end
     ui.bags:SetHeight(ui:GetHeight()-30)
     ns.ResizeBagPanel(width,ui:GetHeight()-30)
     ns.ResizeConfig(width,height)
-    ns.ResizeMail(width,height)
     ns.ResizeCrafts(width,height)
     local searchW=width-382
     ui.search:SetWidth(searchW);place(filter,100+searchW,0,160);place(ui.summaryRefresh,272+searchW,0,110)
@@ -438,11 +478,15 @@ function ns.FitBagWindow(contentHeight)
   ui:SetHeight(math.max(410,math.min(maxHeight,contentHeight+96)))
   ui.applyLayout()
 end
-function ns.RefreshUI() if ui and ui:IsShown() then if ui.tab == 1 then ns.RenderBags() elseif ui.tab==4 then ns.RenderConfig() elseif ui.tab==5 then ns.RenderMail() elseif ui.tab==6 then ns.RenderCrafts() else renderSummary() end end end
+function ns.RefreshUI()
+  if mailWindow and mailWindow:IsShown()then ns.RenderMail()end
+  if ui and ui:IsShown() then if ui.tab == 1 then ns.RenderBags() elseif ui.tab==4 then ns.RenderConfig() elseif ui.tab==6 then ns.RenderCrafts() else renderSummary() end end
+end
 function ns.RefreshOrders()
   if ui and ui:IsShown() then renderOrders(); if ns.CommError then status(ns.CommStatus,true) end end
 end
 function ns.ToggleUI(tab)
+  if tab==5 then if ns.IsMailWindowShown()then ns.CloseMailWindow(true)else ns.OpenMailWindow()end;return end
   if InCombatLockdown and InCombatLockdown() and (not ui or (ui.IsProtected and ui:IsProtected())) then return end
   if not ui then create() end
   if ui:IsShown() and ui.tab == tab then ns.CloseUI(); return end
@@ -458,7 +502,12 @@ end
 function ns.OpenMailWindow()
   if InCombatLockdown and InCombatLockdown()then return false end
   if not ui then create()end
-  ui:Show();ui.selectTab(5);return true
+  mailWindow:Show();mailWindow.layout();ns.RefreshMailbox();ns.RenderMail();return true
+end
+function ns.IsMailWindowShown()return mailWindow and mailWindow:IsShown()or false end
+function ns.CloseMailWindow(closeSession)
+  if mailWindow then mailWindow:Hide()end
+  if closeSession and ns.MailSessionReady()and CloseMail then CloseMail()end
 end
 function ns.CloseUI(userAction)
   if not ui then return true end

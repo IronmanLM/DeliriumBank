@@ -1,3 +1,16 @@
+# Délirium Bank 2.1.2
+
+- **Crafts : mélange des composants corrigé.** Les composants déjà présents dans les sacs sont combinés avec ceux à fabriquer. Quand toute la chaîne peut être réalisée depuis les sacs, elle est préférée à un retrait d’intermédiaires en banque. Les besoins restants se recalculent après les fabrications et conversions manuelles.
+- **Courrier dans une fenêtre indépendante**, déplaçable et redimensionnable : les sacs peuvent rester ouverts pour ajouter les pièces jointes.
+- **Infobulle sur le nom des recettes** : composants pour un lot, rendement et matériel requis lorsqu’ils ont été relevés. Actualisez les recettes pour compléter les anciens relevés.
+- **Correction de l’erreur Lua du module tissus/cuir** lors de l’ouverture de l’interface avec une cible dont l’identifiant est protégé (issue nº 1).
+- **Rapports de bug** : bouton « Copier le rapport » et explications pour transmettre le diagnostic au responsable sans compte GitHub. La publication directe d’une issue nécessite toujours une connexion GitHub.
+
+Validation : suite complète de tests réussie. Test réel du craft sur Solange : 3 barres de cuivre existantes + 12 fabriquées, 15 barres d’étain fabriquées, puis 15 lots donnant 30 barres de bronze, sans retrait en banque. Courrier indépendant testé en jeu avec ajout et restitution de pièces jointes. Le cas du GUID protégé est couvert par un test simulé ; sa confirmation sur le personnage du signalement reste attendue.
+
+Mise à jour : **WowUp → Mes addons → Rechercher les mises à jour → Mettre à jour**, puis `/reload` dans WoW.
+
+
 # Délirium Bank 2.1.1
 
 - Les compétences du familier actuel que le chasseur doit encore apprendre sont affichées près de son portrait. L’infobulle indique le nom, le rang et la marche à suivre.

@@ -77,6 +77,40 @@ function ns.CurrentCraftPlan()
       for id,n in pairs(fresh.missing)do job.raw[id]=(job.raw[id]or 0)+n end
     end
   end
+  if started and not ns.CraftIsPending()and not ns.CraftWithdrawalPending()then
+    -- Replan only the remaining final crafts against current stock. Intermediates
+    -- already produced (or converted manually) replace their former raw bill.
+    local remaining={}
+    for _,step in ipairs(job.steps)do
+      if step.root and step.completed<step.batches then
+        remaining[#remaining+1]={key=step.recipe.key,batches=step.batches-step.completed}
+      end
+    end
+    local fresh=ns.PlanCraftSelection(remaining,ns.CraftStore().recipes,sources,job.recursive)
+    if fresh and not next(fresh.issues)then
+      local oldSteps,used,newSteps=job.steps,{},{}
+      local active={}
+      for _,s in ipairs(fresh.steps)do
+        local reuse
+        for i,old in ipairs(oldSteps)do
+          if not used[i]and old.completed<old.batches and old.root==s.root and old.recipe.key==s.recipe.key then reuse=old;used[i]=true;break end
+        end
+        local step=reuse or {completed=0}
+        step.recipe=s.recipe;step.root=s.root;step.batches=step.completed+s.batches;step.output=step.batches*(s.recipe.outputMin or 1)
+        active[#active+1]=step
+      end
+      for i,old in ipairs(oldSteps)do
+        if not used[i]and old.completed>0 then
+          old.batches=old.completed;old.output=old.completed*(old.recipe.outputMin or 1)
+          newSteps[#newSteps+1]=old
+        end
+      end
+      for _,step in ipairs(active)do newSteps[#newSteps+1]=step end
+      job.steps=newSteps;job.raw={}
+      for id,n in pairs(fresh.used)do job.raw[id]=n end
+      for id,n in pairs(fresh.missing)do job.raw[id]=(job.raw[id]or 0)+n end
+    end
+  end
   local bags=totals(ns.CraftSources(1));local available={}
   for i,s in ipairs(sources)do available[i]={label=s.label,kind=s.kind,actor=s.actor,observedAt=s.observedAt,items={}};for id,n in pairs(s.items)do available[i].items[id]=n end end
   local plan={selections=job.selections,steps={},completedSteps={},allSteps=job.steps,requirements={},withdrawals={},missing={},issues={},names=names,unseen=unseen,done=true,ready=true}
