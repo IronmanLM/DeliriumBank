@@ -60,6 +60,57 @@ local legacyPlan=ns.CurrentCraftPlan
 function ns.CurrentCraftPlan()
   local job=ns.CraftStore().job;if not job or not job.batch then return legacyPlan()end
   local sources,names,unseen=ns.CraftSources(job.scope)
+  -- Materials may have been acquired since preparation (including ready-made
+  -- intermediates). Rebuild before crafting starts instead of keeping the old
+  -- raw-material bill. Once a step has progressed, retain its execution history.
+  local started=false
+  for _,step in ipairs(job.steps)do if step.completed>0 then started=true;break end end
+  if not started and not ns.CraftIsPending() and not ns.CraftWithdrawalPending()then
+    local fresh=ns.PlanCraftSelection(job.selections,ns.CraftStore().recipes,sources,job.recursive)
+    if fresh and not next(fresh.issues)then
+      job.steps={};job.raw={};job.batches=0
+      for _,s in ipairs(fresh.steps)do
+        job.steps[#job.steps+1]={recipe=s.recipe,batches=s.batches,completed=0,root=s.root,output=s.output}
+        if s.root then job.batches=job.batches+s.batches end
+      end
+      for id,n in pairs(fresh.used)do job.raw[id]=n end
+      for id,n in pairs(fresh.missing)do job.raw[id]=(job.raw[id]or 0)+n end
+    end
+  end
+  if started and not ns.CraftIsPending()and not ns.CraftWithdrawalPending()then
+    -- Replan only the remaining final crafts against current stock. Intermediates
+    -- already produced (or converted manually) replace their former raw bill.
+    local remaining={}
+    for _,step in ipairs(job.steps)do
+      if step.root and step.completed<step.batches then
+        remaining[#remaining+1]={key=step.recipe.key,batches=step.batches-step.completed}
+      end
+    end
+    local fresh=ns.PlanCraftSelection(remaining,ns.CraftStore().recipes,sources,job.recursive)
+    if fresh and not next(fresh.issues)then
+      local oldSteps,used,newSteps=job.steps,{},{}
+      local active={}
+      for _,s in ipairs(fresh.steps)do
+        local reuse
+        for i,old in ipairs(oldSteps)do
+          if not used[i]and old.completed<old.batches and old.root==s.root and old.recipe.key==s.recipe.key then reuse=old;used[i]=true;break end
+        end
+        local step=reuse or {completed=0}
+        step.recipe=s.recipe;step.root=s.root;step.batches=step.completed+s.batches;step.output=step.batches*(s.recipe.outputMin or 1)
+        active[#active+1]=step
+      end
+      for i,old in ipairs(oldSteps)do
+        if not used[i]and old.completed>0 then
+          old.batches=old.completed;old.output=old.completed*(old.recipe.outputMin or 1)
+          newSteps[#newSteps+1]=old
+        end
+      end
+      for _,step in ipairs(active)do newSteps[#newSteps+1]=step end
+      job.steps=newSteps;job.raw={}
+      for id,n in pairs(fresh.used)do job.raw[id]=n end
+      for id,n in pairs(fresh.missing)do job.raw[id]=(job.raw[id]or 0)+n end
+    end
+  end
   local bags=totals(ns.CraftSources(1));local available={}
   for i,s in ipairs(sources)do available[i]={label=s.label,kind=s.kind,actor=s.actor,observedAt=s.observedAt,items={}};for id,n in pairs(s.items)do available[i].items[id]=n end end
   local plan={selections=job.selections,steps={},completedSteps={},allSteps=job.steps,requirements={},withdrawals={},missing={},issues={},names=names,unseen=unseen,done=true,ready=true}
@@ -109,14 +160,24 @@ function ns.CraftStepReadiness(index)
   return true,"Prérequis disponibles."
 end
 
--- Preserve the profession session while presenting only Délirium. Alpha and
--- scale remain concealed across tabs while replacement is enabled; never call Hide(),
+-- Preserve the profession session while presenting only Délirium. Never change
+-- scale: native layouts anchored to the screen can stretch when it is restored.
+-- Keep the frame transparent and its descendants non-interactive; never call Hide(),
 -- whose native OnHide closes the trade-skill data source on this client.
 local concealed={}
-function ns.CraftReplacementEnabled()return (ns.Private().preferences or {}).replaceCrafts~=false end
+local function concealMouse(frame,state)
+  if not state.mouse[frame]then
+    local old={}
+    if frame.IsMouseEnabled and frame.EnableMouse then old.enabled=frame:IsMouseEnabled();frame:EnableMouse(false)end
+    state.mouse[frame]=old
+  end
+  if frame.EnableMouse then frame:EnableMouse(false)end
+  if frame.GetChildren then for _,child in ipairs({frame:GetChildren()})do concealMouse(child,state)end end
+end
+function ns.CraftReplacementEnabled()return ns.Preferences().replaceCrafts~=false end
 function ns.SetCraftReplacement(enabled)
   if InCombatLockdown and InCombatLockdown()then return false end
-  local p=ns.Private();p.preferences=p.preferences or {};p.preferences.replaceCrafts=enabled==true
+  local p=ns.Preferences();p.replaceCrafts=enabled==true
   ns.CraftConcealProfession(ns.CraftPanelVisible);return true
 end
 function ns.CraftConcealProfession(active)
@@ -125,11 +186,13 @@ function ns.CraftConcealProfession(active)
   for _,name in ipairs({"ProfessionsFrame","TradeSkillFrame","CraftFrame"})do
     local frame=_G[name]
     if frame then
-      if active and not concealed[frame]then
-        concealed[frame]={alpha=frame.GetAlpha and frame:GetAlpha() or 1,scale=frame.GetScale and frame:GetScale() or 1}
-        frame:SetAlpha(0);if frame.SetScale then frame:SetScale(0.001)end
+      if active then
+        if not concealed[frame]then concealed[frame]={alpha=frame.GetAlpha and frame:GetAlpha() or 1,mouse={}}end
+        frame:SetAlpha(0);concealMouse(frame,concealed[frame])
       elseif not ns.CraftReplacementEnabled() and concealed[frame]then
-        local old=concealed[frame];frame:SetAlpha(old.alpha);if frame.SetScale then frame:SetScale(old.scale)end;concealed[frame]=nil
+        local old=concealed[frame];frame:SetAlpha(old.alpha)
+        for object,mouse in pairs(old.mouse)do if mouse.enabled~=nil then object:EnableMouse(mouse.enabled)end end
+        concealed[frame]=nil
       end
     end
   end

@@ -5,7 +5,14 @@ local assemblies,queue,pumping,queued={}, {},false,false
 local generation=0
 local replyAfterPump=false
 local discoveryRequested=false
-local function member()return GetGuildInfo("player")=="Délirium" and GetCurrentRegion()==3 end
+local function member()return ns.CurrentGuildKey()~=nil end
+local context
+local function resetContext()
+  local key=ns.CurrentGuildKey()
+  if key==context then return end
+  context=key;generation=generation+1;queue={};assemblies={};queued=false;replyAfterPump=false
+  ns.lastShareSignature=nil;ns.lastInventoryRequest=nil;discoveryRequested=false
+end
 local function canonical(name)
   if type(Ambiguate)=="function" then name=Ambiguate(name,"none")end
   return tostring(name or ""):gsub("%-[^%-]+$",""):lower()
@@ -14,8 +21,7 @@ local function enc(value)return (tostring(value):gsub("([^%w_.%-])",function(c)r
 local function dec(value)return (value:gsub("%%(%x%x)",function(h)return string.char(tonumber(h,16))end))end
 local function split(value,sep)local out={};for part in (value..sep):gmatch("(.-)"..sep)do out[#out+1]=part end;return out end
 local function store()
-  local p=ns.Private();p.guildShares=p.guildShares or {};p.guildShares["Délirium"]=p.guildShares["Délirium"] or {}
-  return p.guildShares["Délirium"]
+  return ns.GuildShareStore()
 end
 function ns.SelectedInventory()
   local settings=ns.SharingPrefs();local character=ns.Private().characters[ns.PlayerKey] or {}
@@ -53,6 +59,7 @@ local function publicPart(selected,bank,force)
   return result
 end
 local function pump()
+  resetContext()
   local message=table.remove(queue,1)
   if not message then
     pumping=false
@@ -72,10 +79,11 @@ local function send(message)
   if not pumping then pumping=true;C_Timer.After(0.1,pump)end
 end
 function ns.RefreshSharing(force,permissionsChanged)
+  resetContext()
   if not ns.PlayerKey or not member() then return end
   local prefs=ns.SharingPrefs();local selected=ns.SelectedInventory()
   -- Le chemin Discord existant reste limité à Skippy, avec les mêmes choix.
-  if ns.PlayerName=="Grandgourou Skippy" and DeliriumBankDB then
+  if ns.PlayerName=="Grandgourou Skippy" and GetGuildInfo("player")=="Délirium" and GetCurrentRegion()==3 and DeliriumBankDB then
     DeliriumBankDB.bags=publicPart(selected,false,force);DeliriumBankDB.bank=publicPart(selected,true,force)
   end
   if not prefs.enabled and not prefs.published and not force then return end
@@ -95,6 +103,7 @@ function ns.RefreshSharing(force,permissionsChanged)
   queued=true;generation=generation+1;local scheduled=generation
   -- Une demande de synchronisation ne doit pas couper un relevé en cours.
   C_Timer.After(0.8,function()
+    resetContext()
     if scheduled~=generation then return end
     queued=false
     if not member() then return end
@@ -118,9 +127,11 @@ function ns.RefreshSharing(force,permissionsChanged)
   end)
 end
 function ns.RequestInventory()
+  resetContext()
   if member() and C_ChatInfo and C_ChatInfo.SendAddonMessage then if ns.SharingPrefs().enabled or ns.SharingPrefs().published then ns.RefreshSharing(true)end;send("Q1")end
 end
 function ns.ReceiveInventory(prefix,message,channel,sender)
+  resetContext()
   if prefix~=PREFIX or channel~="GUILD" or not member() or type(message)~="string" or #message>255 then return end
   if message=="Q1" then
     if canonical(sender)~=canonical(ns.PlayerName) and (ns.SharingPrefs().enabled or ns.SharingPrefs().published) then
@@ -163,11 +174,17 @@ function ns.ReceiveInventory(prefix,message,channel,sender)
   if ns.RefreshUI then ns.RefreshUI()end
 end
 local events=CreateFrame("Frame")
-for _,event in ipairs({"CHAT_MSG_ADDON","PLAYER_ENTERING_WORLD","PLAYER_GUILD_UPDATE"})do events:RegisterEvent(event)end
+for _,event in ipairs({"CHAT_MSG_ADDON","PLAYER_ENTERING_WORLD","PLAYER_GUILD_UPDATE","GUILD_ROSTER_UPDATE"})do events:RegisterEvent(event)end
 events:SetScript("OnEvent",function(_,event,...)
+  resetContext()
+  if event=="GUILD_ROSTER_UPDATE" and ns.RefreshUI then ns.RefreshUI()end
   if event=="CHAT_MSG_ADDON" then ns.ReceiveInventory(...)
   elseif member() and C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
     C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
+    if event~="GUILD_ROSTER_UPDATE" then
+      local roster=C_GuildInfo and C_GuildInfo.GuildRoster or GuildRoster
+      if roster then pcall(roster)end
+    end
     if not discoveryRequested then
       discoveryRequested=true
       C_Timer.After(3,function()if member() then ns.RequestInventory()end end)

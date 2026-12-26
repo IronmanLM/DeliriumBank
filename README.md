@@ -1,6 +1,6 @@
-## Version 2.0.0 : Mes crafts
+## Version 2.1.3 : corrections des clics dans les sacs
 
-Recettes mémorisées, disponibilités selon les stocks, sélection de plusieurs produits, sous-recettes, liste des composants, retraits en banque et étapes de fabrication. Le remplacement de la fenêtre des métiers Blizzard est facultatif. Voir [les notes de version](CHANGELOG.md).
+Conversion sécurisée des essences, pierres de feu, utilisation après fermeture des panneaux, division des piles et compatibilité des événements de métier. Voir [les notes de version](CHANGELOG.md) pour les vérifications et les cas restant à confirmer en jeu.
 
 # Delirium Bank — WoW Forever
 

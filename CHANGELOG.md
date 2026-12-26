@@ -1,3 +1,16 @@
+# Délirium Bank 2.1.3
+
+- **Conversion des essences dans les sacs** : les essences convertibles utilisent explicitement le bouton sécurisé au clic droit, même si leur sort d'utilisation n'est pas encore chargé dans le cache. Couvre les essences inférieures et supérieures de magie, astrale, mystique, néant et éternelle.
+- **Pierres de feu de démoniste** : les quatre rangs utilisent le bouton sécurisé même avec un classement d'équipement hérité ou des données de sort incomplètes.
+- **Utilisation après fermeture des panneaux** : un sous-panneau de courrier resté marqué affiché dans une fenêtre fermée ne désactive plus l'utilisation sécurisée des objets.
+- **Division des piles** : la quantité maximale proposée par le dialogue natif est acceptée ; le contenu de la case est revérifié avant la division. Diagnostic local enrichi pour les problèmes d'ouverture du dialogue.
+- **Compatibilité du chargement** : un événement de métier absent du client n'interrompt plus l'installation des événements suivants ni le diagnostic des actions bloquées.
+
+Validation : suite complète de tests automatisés réussie, dont les dix essences avec un cache de sort vide, les transferts en banque et les clics modifiés. Division partielle, regroupement et division de pile entière vérifiés en jeu pendant la préparation. La conversion réelle chez l'utilisatrice ayant signalé le blocage et l'application de la pierre de feu sur une arme restent à confirmer après mise à jour ; cette version ne prétend pas résoudre toutes les erreurs en combat.
+
+**Mise à jour :** WowUp → Mes addons → Rechercher les mises à jour → Mettre à jour Délirium Bank, puis `/reload` dans WoW. Vérifiez que le menu affiche **2.1.3**.
+
+
 # Délirium Bank 2.0.1
 
 - Les quantités à fabriquer et les trois colonnes de disponibilité sont désormais exprimées en lots : saisir 2 pour une recette à 200 balles prépare 400 balles. Le récapitulatif indique le total produit.

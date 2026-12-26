@@ -43,7 +43,8 @@ function ns.CaptureMail()
       ns.MailError="Relevé incomplet ; l’ancien relevé est conservé."
       return
     end
-    data.messages[#data.messages+1]={sender=sender,subject=subject,money=math.max(0,math.floor(money)),cod=math.max(0,math.floor(cod)),read=wasRead==true or wasRead==1,attachments=tonumber(items) or 0,expiresAt=type(days)=="number" and math.floor(GetServerTime()+days*86400) or nil}
+    local live=ns.MailLiveHeader and ns.MailLiveHeader(index)
+    data.messages[#data.messages+1]={index=index,key=live and live.key,items=live and live.items,sender=sender,subject=subject,money=math.max(0,math.floor(money)),cod=math.max(0,math.floor(cod)),read=wasRead==true or wasRead==1,attachments=tonumber(items) or 0,expiresAt=type(days)=="number" and math.floor(GetServerTime()+days*86400) or nil}
   end
   local previous=cached()
   if not opened and previous and previous.total==data.total and #previous.messages==#data.messages then
@@ -86,10 +87,12 @@ function ns.CreateMailPanel(parent,h)
     GameTooltip:AddLine("Hors boîte : affiche les notifications et en-têtes déjà fournis par le jeu. À la boîte : interroge le serveur. Les lettres ne sont pas marquées lues, aucun argent n’est récupéré.",0.85,0.85,0.85,true);GameTooltip:Show()
   end)
   panel.refresh:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide()end end)
+  if ns.CreateMailWorkspace then ns.CreateMailWorkspace(panel,h)end
 end
 function ns.RenderMail()
   if not panel or not panel:IsShown() then return end
   ns.AcknowledgeMailNotice()
+  if ns.RenderMailWorkspace and ns.RenderMailWorkspace()then return end
   local data=cached();local notice=(ns.Private().characters[ns.PlayerKey] or {}).mailNotice or {};local unread,money=0,0
   for _,message in ipairs(data and data.messages or {})do
     if not message.read then unread=unread+1 end
@@ -101,14 +104,19 @@ function ns.RenderMail()
   panel.count:SetText(data and (#data.messages.." lettre(s) relevée(s) · "..unread.." non lue(s) · "..ns.CoinText(money)..(announced and " · Courrier annoncé" or "")) or notice.pending and "Nouveau courrier signalé · montants indisponibles" or "Aucune nouvelle lettre signalée par le jeu")
   local note=data and ((data.remote and "En-têtes locaux du " or "Relevé de boîte du ")..date("%d/%m %H:%M",data.observedAt)) or "Les détails complets ne sont pas encore fournis par le jeu."
   if data and data.total>#data.messages then note=note.." · Partiel : "..#data.messages.." / "..data.total end
-  if ns.MailError then note=ns.MailError elseif data and data.stale then note=note.." · À actualiser" elseif data and notice.pending then note=note.." · Courrier annoncé" end
+  if ns.MailTSMActive and ns.MailTSMActive()then note="TSM utilise la boîte : clique sur WoW UI dans TSM pour agir ici."
+  elseif ns.MailActionStatus then note=ns.MailActionStatus elseif ns.MailError then note=ns.MailError elseif data and data.stale then note=note.." · À actualiser" elseif data and notice.pending then note=note.." · Courrier annoncé" end
   panel.date:SetText(note)
   local visible={}
   if announced then
     for _,sender in ipairs(notice.senders or {})do visible[#visible+1]={sender=sender,subject="Courrier signalé · sujet non transmis",pending=true,read=false,attachments=0,cod=0}end
     if #visible==0 then visible[1]={sender="Expéditeur non transmis",subject="Courrier signalé · détails non transmis",pending=true,read=false,attachments=0,cod=0}end
   end
-  for _,message in ipairs(data and data.messages or {})do if not panel.unreadOnly or not message.read then visible[#visible+1]=message end end
+  for _,message in ipairs(data and data.messages or {})do
+    local query=panel.search and panel.search:GetText():lower()or ""
+    if (not panel.unreadOnly or not message.read)and(query==""or (message.subject.." "..message.sender):lower():find(query,1,true))then visible[#visible+1]=message end
+  end
+  panel.visibleMessages=visible
   panel.empty:SetText(not data and "" or #visible==0 and (panel.unreadOnly and "Aucun courrier non lu dans le relevé." or "Boîte aux lettres vide.") or "")
   local width=panel.scroll.content:GetWidth()
   for index,message in ipairs(visible)do
@@ -133,6 +141,7 @@ function ns.RenderMail()
         GameTooltip:Show()
       end)
       row:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide()end end)
+      row:SetScript("OnClick",function(self)if ns.OpenMailDetail then ns.OpenMailDetail(self.message)end end)
       panel.scroll.rows[index]=row
     end
     row.message=message;row:ClearAllPoints();row:SetPoint("TOPLEFT",0,-(index-1)*52);row:SetSize(width,50)
@@ -150,7 +159,8 @@ function ns.ResizeMail(width,height)
   panel.refresh:ClearAllPoints();panel.refresh:SetPoint("TOPRIGHT",0,0)
   panel.filter:ClearAllPoints();panel.filter:SetPoint("TOPRIGHT",0,-34)
   panel.count:SetWidth(width-140);panel.date:SetWidth(width)
-  panel.scroll:SetSize(width-24,math.max(90,height-96));panel.scroll.content:SetWidth(width-30);panel.empty:SetWidth(width-42)
+  panel.scroll:SetSize(width-24,math.max(90,height-186));panel.scroll.content:SetWidth(width-30);panel.empty:SetWidth(width-42)
+  if ns.ResizeMailWorkspace then ns.ResizeMailWorkspace(width,height)end
   ns.RenderMail()
 end
 local events=CreateFrame("Frame")

@@ -35,7 +35,7 @@ end
 local replacementWatch=CreateFrame("Frame")
 local function combat() return type(InCombatLockdown)=="function" and InCombatLockdown() end
 local function enabled()
-  local preferences = ns.Private().preferences or {}
+  local preferences = ns.Preferences()
   return preferences.replaceBags ~= false
 end
 function ns.UsesBagReplacement()
@@ -105,7 +105,7 @@ end
 function ns.HasBagPins()return next(ns.BagPins())~=nil end
 function ns.SetBagCategories(value)
   if combat()then return end
-  local private=ns.Private();private.preferences=private.preferences or {};private.preferences.bagCategories=value==true
+  local private=ns.Preferences();private.bagCategories=value==true
   ns.RenderBags()
 end
 function ns.SetBagPinMode(value)
@@ -121,9 +121,9 @@ local lootOrders={"name","quality","type"}
 ns.BagLootOrderNames={name="Nom",quality="Qualité",type="Type"}
 function ns.CycleBagLootOrder()
   if combat()then return end
-  local p=ns.Private();p.preferences=p.preferences or {}
-  local current=p.preferences.bagLootOrder or "name"
-  for index,order in ipairs(lootOrders)do if order==current then p.preferences.bagLootOrder=lootOrders[index%#lootOrders+1];break end end
+  local p=ns.Preferences()
+  local current=p.bagLootOrder or "name"
+  for index,order in ipairs(lootOrders)do if order==current then p.bagLootOrder=lootOrders[index%#lootOrders+1];break end end
   ns.RenderBags()
 end
 local function categorizedSections(normal)
@@ -151,7 +151,7 @@ local function categorizedSections(normal)
     if not id then group.free=group.free+1 end
     metadata[slot]={name=(name or (info and info.hyperlink) or tostring(id or "")):lower(),quality=quality or -1,classID=classID or 999,subclass=subclass or 999}
   end end
-  local order=(ns.Private().preferences or {}).bagLootOrder or "name"
+  local order=ns.Preferences().bagLootOrder or "name"
   local function compare(a,b)
     local x,y=metadata[a],metadata[b]
     if order=="quality" and x.quality~=y.quality then return x.quality>y.quality end
@@ -171,7 +171,7 @@ function ns.BagLayout(snapshot, mode)
   for _, bag in ipairs(snapshot.bags) do
     if bag.keyring then keys[#keys+1]=bag elseif bag.reagent then reagent[#reagent+1]=bag else normal[#normal+1]=bag end
   end
-  if (ns.Private().preferences or {}).bagCategories then sections=categorizedSections(normal)
+  if ns.Preferences().bagCategories then sections=categorizedSections(normal)
   elseif mode~="separate" and #normal>0 then
     local combined={name="Sacs regroupés",capacity=0,free=0,slots={}}
     for _,bag in ipairs(normal) do
@@ -239,10 +239,66 @@ end
 local function transferContext()
   for _,name in ipairs({"MerchantFrame","BankFrame","GuildBankFrame","MailFrame","SendMailFrame","TradeFrame","AuctionFrame","AuctionHouseFrame","ItemSocketingFrame"})do
     local frame=_G[name]
-    if frame and frame.IsShown and frame:IsShown()then return true end
+    -- IsShown describes this frame only: SendMailFrame can remain shown while
+    -- its MailFrame parent is hidden. Such a stale child is not a transfer UI.
+    local visible=frame and frame.IsShown and frame:IsShown()
+    local parent=visible and frame.GetParent and frame:GetParent()
+    while visible and parent do
+      if parent.IsShown and not parent:IsShown()then visible=false;break end
+      parent=parent.GetParent and parent:GetParent()
+    end
+    if visible then return true end
   end
   return false
 end
+function ns.TryBagSplit(item,button)
+  if button~="LeftButton" or not IsModifiedClick or not IsModifiedClick("SPLITSTACK")then return end
+  local debug={at=GetServerTime(),version=ns.Version,bag=item:GetBagID(),slot=item:GetID()}
+  ns.Private().bagSplitDebug=debug
+  local function blocked(reason)debug.result=reason end
+  if combat()then return blocked("combat")end
+  if CursorHasItem and CursorHasItem()then return blocked("curseur occupé")end
+  local chat=ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
+  if chat and chat.HasFocus and chat:HasFocus()then return blocked("saisie du chat")end
+  if not StackSplitFrame or not StackSplitFrame.OpenStackSplitFrame or not C_Container.SplitContainerItem then return blocked("API de division indisponible")end
+  local info=C_Container.GetContainerItemInfo(item:GetBagID(),item:GetID())
+  if not info then return blocked("case vide")end
+  debug.itemID=info.itemID;debug.count=info.stackCount
+  if info.isLocked then return blocked("pile verrouillée")end
+  if (info.stackCount or 0)<2 then return blocked("pile non divisible")end
+  if StackSplitFrame.owner==item and StackSplitFrame:IsShown()then debug.result="déjà ouverte";return true end
+  local bag,slot,itemID=item:GetBagID(),item:GetID(),info.itemID
+  item.SplitStack=function(self,count)
+    local current=C_Container.GetContainerItemInfo(bag,slot)
+    -- The native quantity dialog allows the whole stack. Recheck the item,
+    -- too: sorting or moving an item while the dialog is open must not split
+    -- whatever has since replaced it in this slot.
+    if not combat() and self:GetBagID()==bag and self:GetID()==slot and current and current.itemID==itemID and not current.isLocked and type(count)=="number" and count==math.floor(count) and count>0 and count<=(current.stackCount or 0) and not(CursorHasItem and CursorHasItem())then
+      C_Container.SplitContainerItem(bag,slot,count)
+    end
+  end
+  StackSplitFrame:OpenStackSplitFrame(info.stackCount,item,"BOTTOMRIGHT","TOPRIGHT")
+  -- Our inventory is a DIALOG; keep the quantity popup above it.
+  if StackSplitFrame.SetFrameStrata then StackSplitFrame:SetFrameStrata("FULLSCREEN_DIALOG")end
+  debug.result="ouverture demandée"
+  debug.shown=StackSplitFrame:IsShown()
+  debug.visible=StackSplitFrame.IsVisible and StackSplitFrame:IsVisible() or nil
+  return true
+end
+-- Forever turned these former off-hand items into weapon imbues. Their
+-- inherited armor classification (or an incomplete item cache) must not send
+-- them back through the insecure native Lua click handler on our bag slots.
+local firestones={[1254]=true,[13699]=true,[13700]=true,[13701]=true}
+-- These trade goods have an on-use conversion in both directions. Item spell
+-- data may not be cached yet; never fall back to the insecure native use path
+-- just because GetItemSpell temporarily returns nil. Ordinary dust stays native.
+local convertibleEssences={
+  [10938]=true,[10939]=true, -- magic
+  [10998]=true,[11082]=true, -- astral
+  [11134]=true,[11135]=true, -- mystic
+  [11174]=true,[11175]=true, -- nether
+  [16202]=true,[16203]=true, -- eternal
+}
 local function updateUseAction(item,info)
   -- Le script OnClick natif, sur une case créée par un addon, ne constitue
   -- pas une voie sécurisée pour utiliser tous les objets sur Forever.
@@ -256,7 +312,7 @@ local function updateUseAction(item,info)
       -- pierre de foyer...). Ne pas détourner les clics d'équipement ordinaire.
       usable=classID==0 or classID==9 or classID==12 or classID==15
     end
-    usable=usable or info.hasLoot==true
+    usable=usable or info.hasLoot==true or firestones[info.itemID]==true or convertibleEssences[info.itemID]==true
     local spell=C_Item and C_Item.GetItemSpell or GetItemSpell
     local equippable=C_Item and C_Item.IsEquippableItem or IsEquippableItem
     if not usable and spell and equippable and equippable(info.itemID)==false then usable=spell(info.itemID)~=nil end
@@ -276,6 +332,7 @@ local function updateUseAction(item,info)
     action:SetAttribute("shift-type2","")
     action:SetAttribute("ctrl-type2","")
     action:SetAttribute("alt-type2","")
+    action:HookScript("OnMouseUp",function(_,button)ns.TryBagSplit(item,button)end)
     action:SetScript("OnEnter",function()
       local enter=item:GetScript("OnEnter");if enter then enter(item)end
     end)
@@ -317,12 +374,12 @@ local function render()
   local snapshot = ns.BagSnapshot()
   panel.count:SetText(snapshot.free.." / "..snapshot.capacity.." cases libres")
   local query = panel.search:GetText():lower()
-  local mode=(ns.Private().preferences or {}).bagMode or "combined"
+  local mode=ns.Preferences().bagMode or "combined"
   local layout=ns.BagLayout(snapshot,mode)
   if ns.FitBagWindow then ns.FitBagWindow(layout.height) end
   panel.money:ClearAllPoints();panel.money:SetPoint("TOPLEFT",424,-layout.moneyY)
   panel.money:SetText(ns.CoinText(GetMoney and GetMoney() or 0))
-  local organized=(ns.Private().preferences or {}).bagCategories or ns.HasBagPins()
+  local organized=ns.Preferences().bagCategories or ns.HasBagPins()
   panel.sort:SetEnabled(not combat() and (organized or (C_Container and type(C_Container.SortBags)=="function")))
   panel.pin:SetEnabled(not combat())
   panel.pin:SetAlpha(ns.BagPinMode and 1 or 0.6)
@@ -361,6 +418,12 @@ local function render()
       if not item then
         item = CreateFrame("ItemButton","DeliriumLiveBag"..bag.bag.."Slot"..slot.slot,group,"ContainerFrameItemButtonTemplate")
         item:Initialize(group,bag.bag,slot.slot)
+        local modified=item.OnModifiedClick
+        item.OnModifiedClick=function(self,button)
+          if ns.TryBagSplit(self,button)then return end
+          if modified then return modified(self,button)end
+        end
+        item:HookScript("OnClick",function(self,button)ns.TryBagSplit(self,button)end)
         item:SetSize(36,36)
         group.buttons[slot.slot] = item
       end
@@ -397,6 +460,7 @@ function ns.RenderBags()
   ns.BagRenderError = not ok and tostring(err) or nil
   if not ok then
     ns.Private().bagDiagnostic = tostring(err)
+    if ns.RecordBug then pcall(ns.RecordBug,{event="Erreur des sacs",action="Afficher les sacs",message=tostring(err),combat=combat()})end
     widgets.status("Affichage des sacs indisponible. Le bouton « Sacs Blizzard » conserve l'accès à vos objets.",true)
   end
 end
@@ -463,12 +527,12 @@ function ns.ClaimBagReplacement()
   end)
 end
 function ns.SetBagMode(mode)
-  local p=ns.Private();p.preferences=p.preferences or {};p.preferences.bagMode=mode=="separate" and "separate" or "combined"
+  local p=ns.Preferences();p.bagMode=mode=="separate" and "separate" or "combined"
   ns.RenderBags()
 end
 function ns.SetBagReplacement(value)
   if combat() then return end
-  local p=ns.Private();p.preferences=p.preferences or {};p.preferences.replaceBags=value==true
+  local p=ns.Preferences();p.replaceBags=value==true
   ns.UpdateBagBindings()
   if value and ns.IsBagWindowShown() then ns.CloseNativeBags()end
 end
@@ -486,7 +550,7 @@ function ns.CreateBagPanel(parent, helpers)
   panel.sort:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide()end end)
   panel.sort:SetScript("OnClick",function()
     if combat()then return end
-    if (ns.Private().preferences or {}).bagCategories or ns.HasBagPins() then ns.SetBagCategories(true);ns.RenderBags();return end
+    if ns.Preferences().bagCategories or ns.HasBagPins() then ns.SetBagCategories(true);ns.RenderBags();return end
     if combat() or not C_Container or type(C_Container.SortBags)~="function" then return end
     local ok,err=pcall(C_Container.SortBags)
     if not ok then ns.Private().bagDiagnostic=tostring(err);widgets.status("Tri des sacs indisponible.",true) end
@@ -494,7 +558,7 @@ function ns.CreateBagPanel(parent, helpers)
   panel.sort:SetScript("OnEnter",function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self,"ANCHOR_LEFT")
-    local visual=(ns.Private().preferences or {}).bagCategories or ns.HasBagPins()
+    local visual=ns.Preferences().bagCategories or ns.HasBagPins()
     GameTooltip:AddLine(visual and "Classer l’affichage par catégories" or "Ranger les sacs avec Blizzard",1,0.82,0.35)
     GameTooltip:AddLine(visual and "Les objets restent dans leurs cases réelles. Les emplacements épinglés sont conservés." or "Déplace réellement les objets. Épinglez vos cases habituelles pour passer au classement visuel.",1,1,1,true)
     GameTooltip:Show()
@@ -664,6 +728,7 @@ function ns.CaptureBagDebug()
   end
   for _,frame in ipairs(nativeBagFrames())do d.native[#d.native+1]={name=frame.GetName and frame:GetName() or "anonyme",shown=frame:IsShown()}end
   d.windowShown=ns.WindowShown and ns.WindowShown() or false
+  d.split=ns.Private().bagSplitDebug
   d.offhandCompatibility=ns.OffhandBagCompatibility==true
   if type(Offhand)=="table" and type(Offhand.HasCustomBagAddon)=="function"then
     local ok,value=pcall(Offhand.HasCustomBagAddon);if ok then d.offhandCustomBags=value end
@@ -675,6 +740,13 @@ SLASH_DELIRIUMBAGDEBUG1="/deliriumdebugsacs"
 SlashCmdList.DELIRIUMBAGDEBUG=function()
   local d=ns.CaptureBagDebug()
   print("Délirium "..d.version.." : diagnostic local prêt ; /reload pour l’enregistrer.")
+  if d.split then print("Division : "..tostring(d.split.result).." · fenêtre affichée : "..tostring(d.split.shown))
+  else print("Division : aucun Maj-clic reçu par le gestionnaire depuis le chargement.")end
+  local error=ns.Private().bagSecurityError
+  if error then
+    print("Dernier blocage : "..tostring(error.action).." · version "..tostring(error.version or "inconnue").." · "..(error.combat and "en combat" or "hors combat"))
+    print("Contexte : "..table.concat(error.panels or {},", "))
+  else print("Aucun blocage Délirium enregistré.")end
 end
 local events=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","UPDATE_BINDINGS","CURSOR_CHANGED","ADDON_LOADED","BAG_UPDATE_DELAYED","ITEM_LOCK_CHANGED","BAG_UPDATE_COOLDOWN","PLAYER_MONEY","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","MERCHANT_SHOW","MERCHANT_CLOSED","GET_ITEM_INFO_RECEIVED","GUILDBANKFRAME_OPENED","GUILDBANKFRAME_CLOSED","PLAYER_INTERACTION_MANAGER_FRAME_SHOW"}) do events:RegisterEvent(event) end
@@ -691,7 +763,7 @@ events:SetScript("OnEvent",function(_,event,interaction)
     if ns._bagHookPending then pending="close"end
     nativeOwner=nil
   elseif event=="PLAYER_REGEN_DISABLED" then
-    if (ns.Private().preferences or {}).keepOpenInCombat then return end
+    if ns.Preferences().keepOpenInCombat then return end
     if ns.IsBagWindowShown and ns.IsBagWindowShown() and not ns.CloseBagWindow() then
       widgets.status("Combat : disposition figée. Les sacs Blizzard restent accessibles par leur raccourci habituel.",true)
     end
@@ -704,7 +776,7 @@ ns.InstallBagHooks()
 -- Les scripts de transfert peuvent changer sans modification du contenu des
 -- sacs. Actualiser après que le panneau natif a terminé son affichage.
 local contextEvents=CreateFrame("Frame")
-for _,event in ipairs({"BANKFRAME_OPENED","BANKFRAME_CLOSED","GUILDBANKFRAME_OPENED","GUILDBANKFRAME_CLOSED","MAIL_SHOW","MAIL_CLOSED","TRADE_SHOW","TRADE_CLOSED","MERCHANT_SHOW","MERCHANT_CLOSED","AUCTION_HOUSE_SHOW","AUCTION_HOUSE_CLOSED","SOCKET_INFO_UPDATE","SOCKET_INFO_CLOSE","TRADE_SKILL_SHOW","CRAFT_SHOW","PLAYER_INTERACTION_MANAGER_FRAME_SHOW","PLAYER_INTERACTION_MANAGER_FRAME_HIDE"})do contextEvents:RegisterEvent(event)end
+for _,event in ipairs({"BANKFRAME_OPENED","BANKFRAME_CLOSED","GUILDBANKFRAME_OPENED","GUILDBANKFRAME_CLOSED","MAIL_SHOW","MAIL_CLOSED","TRADE_SHOW","TRADE_CLOSED","MERCHANT_SHOW","MERCHANT_CLOSED","AUCTION_HOUSE_SHOW","AUCTION_HOUSE_CLOSED","SOCKET_INFO_UPDATE","SOCKET_INFO_CLOSE","TRADE_SKILL_SHOW","CRAFT_SHOW","PLAYER_INTERACTION_MANAGER_FRAME_SHOW","PLAYER_INTERACTION_MANAGER_FRAME_HIDE"})do pcall(contextEvents.RegisterEvent,contextEvents,event)end
 contextEvents:SetScript("OnEvent",function(_,event)
   if not combat() and (event=="BANKFRAME_OPENED" or event=="MAIL_SHOW" or event=="TRADE_SHOW" or event=="MERCHANT_SHOW" or event=="AUCTION_HOUSE_SHOW" or event=="TRADE_SKILL_SHOW" or event=="CRAFT_SHOW")then
     resetBagRequests(false)
@@ -715,5 +787,28 @@ local debugEvents=CreateFrame("Frame")
 for _,event in ipairs({"PLAYER_LOGOUT","ADDON_ACTION_BLOCKED","ADDON_ACTION_FORBIDDEN"})do debugEvents:RegisterEvent(event)end
 debugEvents:SetScript("OnEvent",function(_,event,addon,action)
   if event=="PLAYER_LOGOUT"then pcall(ns.CaptureBagDebug)
-  elseif addon=="DeliriumBank"then ns.Private().bagSecurityError={event=event,action=tostring(action),at=GetServerTime()}end
+  elseif addon=="DeliriumBank"then
+    -- Preserve the refusal itself before querying any UI state. Never retry a
+    -- forbidden operation or suppress Blizzard's warning from this handler.
+    local private=ns.Private()
+    local error={event=event,action=tostring(action),at=GetServerTime(),version=ns.Version,combat=combat(),panels={}}
+    private.bagSecurityError=error
+    for _,name in ipairs({"BankFrame","GuildBankFrame","MerchantFrame","MailFrame","TradeFrame","AuctionHouseFrame","TradeSkillFrame","CraftFrame","ProfessionsFrame","DeliriumBankWindow"})do
+      local frame=_G[name]
+      if frame and frame.IsShown and frame:IsShown()then error.panels[#error.panels+1]=name end
+    end
+    error.stack=debugstack and debugstack(2,20,20)or nil
+    error.nativeRequests=ns.Copy(private.bagNativeRequests or {})
+    error.clicks=ns.Copy(private.bagClickTrace or {})
+    error.snapshot=ns.Copy(private.bagDebug or {})
+    private.bagSecurityHistory=private.bagSecurityHistory or {}
+    table.insert(private.bagSecurityHistory,error)
+    while #private.bagSecurityHistory>10 do table.remove(private.bagSecurityHistory,1)end
+    if ns.RecordBug then pcall(ns.RecordBug,error)end
+    local signature=event..":"..tostring(action)
+    if ns.lastSecurityNotice~=signature then
+      ns.lastSecurityNotice=signature
+      print("Délirium "..tostring(ns.Version).." : action refusée par le jeu : "..tostring(action)..". Diagnostic conservé ; /reload pour l’enregistrer.")
+    end
+  end
 end)
