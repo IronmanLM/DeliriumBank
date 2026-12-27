@@ -1062,7 +1062,7 @@ local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
 DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankAPI.Preferences().bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.1.3','diagnostic enregistré au reload')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.1.4','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
 local firstError=DeliriumBankPrivate.bagSecurityError
 assert(firstError.version==DeliriumBankAPI.Version and firstError.combat==false,'version et combat enregistrés au moment du blocage')
@@ -1126,6 +1126,56 @@ fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem')
 assert(DeliriumBankPrivate.bagSecurityError and DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem','le diagnostic des actions protégées reste installé sans CRAFT_SHOW')
 `);
 console.log('Compatibilité événements : absence de CRAFT_SHOW tolérée, transferts et diagnostic des blocages encore actifs.');
+const specializedBags=client('Sacs spécialisés');
+specializedBags.run(`
+local ns=DeliriumBankAPI
+local families={[0]=4,[1]=4,[2]=1,[3]=2,[4]=32,[5]=4}
+local capacities={[0]=1,[1]=5,[2]=3,[3]=6,[4]=4,[5]=8,[-1]=32}
+C_Container.GetContainerNumSlots=function(bag)return capacities[bag]or 0 end
+C_Container.GetContainerNumFreeSlots=function(bag)return 0,families[bag]end
+C_Container.GetContainerItemInfo=function(bag,slot)
+ if (bag==-1 and slot==17)or(bag~=-1 and slot==1)then return{itemID=9000+bag,stackCount=1,hyperlink='Objet'}end
+end
+local snapshot=ns.BagSnapshot()
+assert(snapshot.capacity==27 and snapshot.free==21,'capacités spécialisées comptées une seule fois ; clés exclues')
+assert(not snapshot.bags[1].specialty and snapshot.bags[2].specialty=='soul' and snapshot.bags[3].specialty=='quiver' and snapshot.bags[4].specialty=='ammo','familles du sac équipé, sans classifier le sac à dos')
+assert(not snapshot.bags[5].specialty and snapshot.bags[6].reagent and not snapshot.bags[6].specialty,'sac de métier inchangé et emplacement composants prioritaire')
+for _,mode in ipairs({'combined','separate'})do
+ for _,categories in ipairs({false,true})do
+  ns.Preferences().bagCategories=categories
+  local layout=ns.BagLayout(snapshot,mode);local rightY=0;local seen={};local names={}
+  for _,section in ipairs(layout.sections)do
+   if section.reagent or section.specialty or section.keyring then
+    assert(section.x==424 and section.width==156 and section.y==rightY,'colonne de droite à quatre cases, sans chevauchement')
+    rightY=section.y+42+math.ceil(section.capacity/4)*40+12
+    names[#names+1]=section.name
+   end
+  end
+  assert(names[1]:find('Composants',1,true)and names[2]=='Sac d’âmes'and names[3]=='Carquois'and names[4]=='Giberne'and names[5]=='Trousseau','ordre composants, sacs spécialisés puis trousseau')
+  assert(layout.moneyY>rightY and layout.height>=layout.moneyY+26,'monnaie sous toute la colonne')
+  for _,cell in ipairs(layout.cells)do
+   local key=cell.slot.bag..':'..cell.slot.slot;assert(not seen[key],'aucune case dupliquée');seen[key]=true
+   if cell.slot.bag>=1 and cell.slot.bag<=3 then assert(cell.x>=424 and cell.x<=544,'spécialisés exclus du regroupement et des catégories')end
+  end
+  local count=0;for _ in pairs(seen)do count=count+1 end;assert(count==28,'toutes les cases, même vides, et la clé sont conservées')
+ end
+end
+ns.Preferences().bagCategories=false;ns.OpenBagWindow()
+local soul=DeliriumLiveBag1Slot1
+assert(soul:GetBagID()==1 and soul:GetID()==1 and soul.scripts.OnClick and soul.scripts.OnDragStart,'adresses et gestionnaires natifs conservés')
+assert(soul.point[2]==424 and DeliriumLiveBag1Slot5.point[2]==424 and DeliriumLiveBag1Slot5.point[3]==soul.point[3]-40,'cinquième case du sac d’âmes sur la deuxième ligne')
+families[1]=0;fire('BAG_UPDATE_DELAYED');flush()
+assert(DeliriumLiveBag1Slot1==soul and soul.point[2]<424,'remplacement par un sac ordinaire sans recréer les boutons')
+families[1]=4;capacities[5]=0;fire('BAG_UPDATE_DELAYED');flush()
+assert(soul.point[2]==424 and soul.point[3]==-42,'sans sac de composants, premier spécialisé en haut à droite')
+C_Container.GetContainerItemInfo=function()return nil end
+assert(ns.BagSnapshot().bags[2].specialty=='soul','sac spécialisé reconnu même entièrement vide')
+C_Container.GetContainerNumFreeSlots=function()error('API momentanément indisponible')end
+assert(not ns.BagSnapshot().bags[2].specialty,'absence de classification tolérée sans bloquer les sacs')
+C_Container.GetContainerNumFreeSlots=nil
+assert(not ns.BagSnapshot().bags[2].specialty,'API absente tolérée')
+`);
+console.log('Sacs spécialisés : âmes, carquois, gibernes à droite en quatre colonnes, catégories, cases vides, remplacement et adresses natifs vérifiés.');
 const protectedUse=client('Commissions et caisses');
 protectedUse.run(`
 local originals={}

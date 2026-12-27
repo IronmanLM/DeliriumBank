@@ -1,6 +1,6 @@
-## Version 2.1.3 : corrections des clics dans les sacs
+## Version 2.1.4 : sacs spécialisés séparés
 
-Conversion sécurisée des essences, pierres de feu, utilisation après fermeture des panneaux, division des piles et compatibilité des événements de métier. Voir [les notes de version](CHANGELOG.md) pour les vérifications et les cas restant à confirmer en jeu.
+Sacs d'âmes, carquois et gibernes affichés sous les composants, dans la colonne de droite, sur quatre cases par ligne. Le trousseau et la monnaie restent en dessous. Voir [les notes de version](CHANGELOG.md).
 
 # Delirium Bank — WoW Forever
 

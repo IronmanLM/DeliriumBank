@@ -63,6 +63,19 @@ function ns.InstallOffhandBagCompatibility()
     end
   end
 end
+local specialtyNames={soul="Sac d’âmes",quiver="Carquois",ammo="Giberne"}
+local function bagSpecialty(bag)
+  -- Container family flags: arrows=1, bullets=2, soul shards=4. Read the
+  -- equipped bag, including when empty; never infer its type from its items.
+  if bag<1 or bag>4 then return end
+  local get=C_Container.GetContainerNumFreeSlots or GetContainerNumFreeSlots
+  if type(get)~="function"then return end
+  local ok,_,family=pcall(get,bag)
+  if not ok or type(family)~="number" or family<0 then return end
+  if math.floor(family/4)%2==1 then return "soul" end
+  if family%2==1 then return "quiver" end
+  if math.floor(family/2)%2==1 then return "ammo" end
+end
 function ns.BagSnapshot()
   local snapshot = { bags = {}, capacity = 0, free = 0 }
   if not C_Container or not C_Container.GetContainerNumSlots or not C_Container.GetContainerItemInfo then return snapshot end
@@ -71,7 +84,7 @@ function ns.BagSnapshot()
     if count > 0 then
       local name = C_Container.GetBagName and C_Container.GetBagName(bag)
       local reagentID = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag or 5
-      local group = { bag = bag, reagent = bag==reagentID, capacity = count, free = 0, slots = {}, name = name or (bag==0 and "Sac à dos" or ("Sac "..bag)) }
+      local group = { bag = bag, reagent = bag==reagentID, specialty = bag~=reagentID and bagSpecialty(bag) or nil, capacity = count, free = 0, slots = {}, name = name or (bag==0 and "Sac à dos" or ("Sac "..bag)) }
       for slot=1,count do
         local info = C_Container.GetContainerItemInfo(bag,slot)
         group.slots[#group.slots+1] = { bag = bag, slot = slot, info = info }
@@ -167,9 +180,9 @@ local function categorizedSections(normal)
   return result
 end
 function ns.BagLayout(snapshot, mode)
-  local sections, normal, reagent, keys = {}, {}, {}, {}
+  local sections, normal, reagent, specialized, keys = {}, {}, {}, {}, {}
   for _, bag in ipairs(snapshot.bags) do
-    if bag.keyring then keys[#keys+1]=bag elseif bag.reagent then reagent[#reagent+1]=bag else normal[#normal+1]=bag end
+    if bag.keyring then keys[#keys+1]=bag elseif bag.reagent then reagent[#reagent+1]=bag elseif bag.specialty then specialized[#specialized+1]=bag else normal[#normal+1]=bag end
   end
   if ns.Preferences().bagCategories then sections=categorizedSections(normal)
   elseif mode~="separate" and #normal>0 then
@@ -183,14 +196,17 @@ function ns.BagLayout(snapshot, mode)
   for _,bag in ipairs(reagent) do
     sections[#sections+1]={name="Composants · "..bag.name,capacity=bag.capacity,free=bag.free,slots=bag.slots,reagent=true}
   end
+  for _,bag in ipairs(specialized)do
+    sections[#sections+1]={name=specialtyNames[bag.specialty]or bag.name,capacity=bag.capacity,free=bag.free,slots=bag.slots,specialty=bag.specialty}
+  end
   for _,bag in ipairs(keys)do sections[#sections+1]=bag end
   local layout={sections={},cells={},height=1}; local normalY,reagentY=0,0
   for _,section in ipairs(sections) do
-    local right=section.reagent or section.keyring
+    local right=section.reagent or section.specialty or section.keyring
     local columns=right and 4 or 10
     local x=right and 424 or 4
     local y=right and reagentY or normalY
-    layout.sections[#layout.sections+1]={name=section.name,x=x,y=y,width=columns*40-4,capacity=section.capacity,free=section.free,reagent=section.reagent,keyring=section.keyring}
+    layout.sections[#layout.sections+1]={name=section.name,x=x,y=y,width=columns*40-4,capacity=section.capacity,free=section.free,reagent=section.reagent,specialty=section.specialty,keyring=section.keyring}
     for index,slot in ipairs(section.slots) do
       layout.cells[#layout.cells+1]={slot=slot,x=x+((index-1)%columns)*40,y=y+42+math.floor((index-1)/columns)*40}
     end

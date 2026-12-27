@@ -1,3 +1,14 @@
+# Délirium Bank 2.1.4
+
+- **Sacs spécialisés séparés** : les sacs d'âmes des démonistes, les carquois et les gibernes apparaissent chacun dans une section à droite, sous le sac de composants.
+- **Quatre cases par ligne**, avec le compteur de places libres. Le trousseau et la monnaie se placent en dessous.
+- Cette séparation s'applique en mode regroupé, séparé et par catégories, même lorsque le sac spécialisé est vide. Elle conserve les emplacements réels et les boutons d'objets existants.
+
+Validation : tests automatisés réussis pour les trois types de sacs, les cases vides, les compteurs, les modes de présentation et le remplacement d'un sac équipé. Affichage d'une giberne de huit cases vérifié en jeu : deux lignes de quatre, quatre piles de munitions, quatre places libres, trousseau et monnaie en dessous. Carquois et sacs d'âmes couverts par les tests simulés ; leur présentation n'a pas encore été vérifiée sur un personnage équipé.
+
+**Mise à jour :** WowUp → Mes addons → Rechercher les mises à jour → Mettre à jour Délirium Bank, puis `/reload` dans WoW. Le menu doit afficher **2.1.4**.
+
+
 # Délirium Bank 2.1.3
 
 - **Conversion des essences dans les sacs** : les essences convertibles utilisent explicitement le bouton sécurisé au clic droit, même si leur sort d'utilisation n'est pas encore chargé dans le cache. Couvre les essences inférieures et supérieures de magie, astrale, mystique, néant et éternelle.
