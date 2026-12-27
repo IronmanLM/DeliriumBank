@@ -1,6 +1,20 @@
 local _, ns = ...
 ns = ns or DeliriumBankAPI
 local ui, selectedOrder, draft,mailWindow
+local function finishWindowMotion(frame)
+  -- A drag may start out of combat and end after lockdown begins. The stop
+  -- itself is protected then, even when IsProtected does not report it.
+  if InCombatLockdown and InCombatLockdown()then frame.motionDeferred=true;return end
+  frame.motionDeferred=nil
+  frame:StopMovingOrSizing()
+  if frame.resizing then
+    frame.resizing=nil
+    local layout=frame.applyLayout or frame.layout
+    if layout then layout()end
+    frame.saveSize()
+  end
+  frame.savePosition()
+end
 local names = { OPEN = "À prendre", TAKEN = "En fabrication", DEPOSITED = "Dépôt déclaré", CLOSED = "Réception validée", CANCELLED = "Annulée" }
 local function label(parent, text, x, y, width, font)
   local f = parent:CreateFontString(nil,"OVERLAY",font or "GameFontHighlight")
@@ -109,7 +123,7 @@ local function renderSummary()
       row.bound = label(row,"",4,-3,18,"GameFontNormalSmall")
       row:SetScript("OnClick",function(self)
         ui.selectTab(3); showOrderMode("draft")
-        ui.item:SetText(self.item.name); ui.quantity:SetText("1"); ui.quantity:SetFocus()
+        ui.item:SetText(self.item.name);ui.itemID=self.item.id; ui.quantity:SetText("1"); ui.quantity:SetFocus()
       end)
       row:SetScript("OnEnter",function(self)
         if not GameTooltip then return end
@@ -145,7 +159,7 @@ local function loadDraft()
 end
 renderDraft = function()
   if not ui or not draft then return end
-  ui.draftHeading:SetText("Bordereau de " .. ns.Text(ns.PlayerName or "ce personnage") .. " — " .. #draft.items .. " ligne(s)")
+  ui.draftHeading:SetText((draft.requestType=="materials"and "Besoin de composants"or "Objets à crafter").." · " .. ns.Text(ns.PlayerName or "ce personnage") .. " — " .. #draft.items .. " ligne(s)")
   for index, value in ipairs(draft.items) do
     local row = ui.draftScroll.rows[index]
     if not row then
@@ -193,15 +207,16 @@ renderOrders = function()
     place(row.state,width*0.76,3,width*0.23)
     row.order = order
     local first = order.items[1]
-    row.title:SetText((order.id == selectedOrder and "|cffffd100▶ " or "") .. ns.Text(first.name) .. " × " .. first.count .. (#order.items>1 and (" + " .. (#order.items-1) .. " ligne(s)") or "") .. "|r")
+    row.title:SetText((order.id == selectedOrder and "|cffffd100▶ " or "") ..(order.requestType=="materials"and "[Composants] "or "[Craft] ").. ns.Text(first.name) .. " × " .. first.count .. (#order.items>1 and (" + " .. (#order.items-1) .. " ligne(s)") or "") .. "|r")
     row.author:SetText(ns.Text(order.creator) .. "\n" .. when(order.createdAt))
-    row.state:SetText(names[order.status]); row:Show()
+    row.state:SetText(order.requestType=="materials"and order.status=="TAKEN"and "En préparation"or names[order.status]); row:Show()
     if order.id == selectedOrder then selected = order end
   end
   for index = #orders+1,#ui.orderScroll.rows do ui.orderScroll.rows[index]:Hide() end
   ui.orderScroll.content:SetHeight(math.max(1,#orders*38))
   local details = {}
   if selected then
+    details[#details+1]=selected.requestType=="materials"and "Besoin de composants"or "Commande à un artisan"
     for _, item in ipairs(selected.items) do details[#details+1] = ns.Text(item.name) .. " × " .. item.count end
     if selected.claimedBy then details[#details+1] = "Pris en charge par " .. ns.Text(selected.claimedBy) end
     if selected.note ~= "" then details[#details+1] = "Note : " .. ns.Text(selected.note) end
@@ -214,11 +229,16 @@ renderOrders = function()
   ui.closeOrder:SetEnabled(selected and selected.status == "DEPOSITED" and selected.creator:lower() == me or false)
   ui.cancel:SetEnabled(selected and selected.status ~= "CLOSED" and selected.status ~= "CANCELLED" and selected.creator:lower() == me or false)
 end
-showOrderMode = function(mode)
+showOrderMode = function(mode,requestType)
   ui.mode = mode
   ui.board:SetShown(mode == "board"); ui.composer:SetShown(mode == "draft")
-  ui.boardButton:SetEnabled(mode ~= "board"); ui.draftButton:SetEnabled(mode ~= "draft")
-  if mode == "draft" then loadDraft(); renderDraft() else renderOrders() end
+  ui.catalog:SetShown(mode=="catalog")
+  ui.boardButton:SetEnabled(mode ~= "board");ui.catalogButton:SetEnabled(mode~="catalog"or ui.catalog.materials)
+  if mode == "draft" then loadDraft();if requestType then draft.requestType=requestType end; renderDraft()
+  elseif mode=="catalog"then ns.RequestGuildRecipes();ui.catalog.render()
+  else renderOrders() end
+  ui.draftButton:SetEnabled(mode~="draft"or draft.requestType=="materials")
+  ui.materialsButton:SetEnabled(mode~="draft"or draft.requestType~="materials")
 end
 local function createMailWindow()
   local prefs=ns.Preferences()
@@ -241,7 +261,10 @@ local function createMailWindow()
     if left and top then ns.Preferences().mailWindowPosition={x=left,y=top-UIParent:GetHeight()}end
   end
   f:SetScript("OnDragStart",function(self)if not InCombatLockdown or not InCombatLockdown()then self:StartMoving()end end)
-  f:SetScript("OnDragStop",function(self)self:StopMovingOrSizing();self.savePosition()end)
+  f:SetScript("OnDragStop",finishWindowMotion)
+  f.saveSize=function()
+    local p=ns.Preferences();p.mailWindowWidth=math.floor(f:GetWidth());p.mailWindowHeight=math.floor(f:GetHeight())
+  end
   ns.CreateMailPanel(f.content,{label=label,button=button,scroll=scroll})
   f.layout=function()
     local w,h=f:GetWidth()-40,f:GetHeight()-60
@@ -254,8 +277,7 @@ local function createMailWindow()
   grip:SetScript("OnMouseDown",function(_,mouse)if mouse=="LeftButton"and not(InCombatLockdown and InCombatLockdown())then f:StartSizing("BOTTOMRIGHT");f.resizing=true end end)
   grip:SetScript("OnMouseUp",function()
     if not f.resizing then return end
-    f:StopMovingOrSizing();f.resizing=nil;f.layout();f.savePosition()
-    local p=ns.Preferences();p.mailWindowWidth=math.floor(f:GetWidth());p.mailWindowHeight=math.floor(f:GetHeight())
+    finishWindowMotion(f)
   end)
   f:SetScript("OnSizeChanged",function()f.layout()end)
   f:Hide();f.layout()
@@ -282,7 +304,7 @@ local function create()
   ui.version:SetWidth(62);ui.version:SetJustifyH("CENTER")
   ui.version:SetText(ns.Version or "?");ui.version:SetTextColor(0.65,0.62,0.5)
   ui:EnableMouse(true); ui:SetMovable(true); ui:RegisterForDrag("LeftButton")
-  ui:SetScript("OnDragStart",function(self) if not InCombatLockdown or not InCombatLockdown() then self:StartMoving() end end); ui:SetScript("OnDragStop",function(self) self:StopMovingOrSizing();self.savePosition() end)
+  ui:SetScript("OnDragStart",function(self) if not InCombatLockdown or not InCombatLockdown() then self:StartMoving() end end); ui:SetScript("OnDragStop",finishWindowMotion)
   -- Échap conserve la fenêtre ouverte ; les champs libèrent seulement le focus.
   local bagsButton = navIcon(ui,"Sacs",133633,16,function() ui.selectTab(1) end)
   local summaryButton = navIcon(ui,"Banques",133784,68,function() ui.selectTab(2) end)
@@ -317,6 +339,7 @@ local function create()
   ui.summary = CreateFrame("Frame",nil,ui); ui.summary:SetPoint("TOPLEFT",84,-16); ui.summary:SetSize(910,490)
   label(ui.summary,"Recherche",0,-5,75)
   ui.search = edit(ui.summary,88,0,360,100); ui.search:SetScript("OnTextChanged",renderSummary)
+  ns.SearchClear(ui.search)
   ui.scope = "all"
   local scopes = {"all","personal","guild"}; local scopeNames = {all="Tous les coffres",personal="Partages + perso",guild="Guilde"}
   local filter = button(ui.summary,scopeNames.all,470,0,190,function(self)
@@ -332,9 +355,12 @@ local function create()
   ui.summaryPrivacy=label(ui.summary,"Consultation personnelle, sans publication. Cliquez sur un objet pour préparer une commande.",0,-472,890,"GameFontHighlightSmall")
   ui.orders = CreateFrame("Frame",nil,ui); ui.orders:SetPoint("TOPLEFT",84,-16); ui.orders:SetSize(910,490)
   ui.boardButton = button(ui.orders,"Commandes de guilde",0,0,220,function() showOrderMode("board") end)
-  ui.draftButton = button(ui.orders,"Nouvelle commande",236,0,210,function() showOrderMode("draft") end)
+  ui.draftButton = button(ui.orders,"Objet à crafter",236,0,210,function() showOrderMode("draft","craft") end)
+  ui.materialsButton=button(ui.orders,"Composants",0,0,110,function()showOrderMode("draft","materials")end)
+  ui.catalogButton=button(ui.orders,"Artisans",0,0,110,function()ui.catalog.materials=false;ui.catalog.selectedProfession=nil;ui.catalog.profession:SetText("Tous les métiers  v");ui.catalog.list:SetVerticalScroll(0);showOrderMode("catalog")end)
   ui.orderSync=button(ui.orders,"Synchroniser le registre",660,0,225,function()
     local ok, err = ns.RequestOrders(); status(ok and ns.CommStatus or err,not ok)
+    ns.RequestGuildRecipes()
   end)
   ui.board = CreateFrame("Frame",nil,ui.orders); ui.board:SetPoint("TOPLEFT",0,-42); ui.board:SetSize(900,440)
   ui.orderCount = label(ui.board,"",0,0,880,"GameFontHighlightSmall")
@@ -350,16 +376,19 @@ local function create()
   ui.boardHint=label(ui.board,"Le demandeur vérifie le coffre avant de valider le dépôt déclaré par le fabricant.",0,-420,880,"GameFontHighlightSmall")
   ui.composer = CreateFrame("Frame",nil,ui.orders); ui.composer:SetPoint("TOPLEFT",0,-42); ui.composer:SetSize(900,440)
   ui.draftHeading = label(ui.composer,"",0,0,880,"GameFontNormal")
+  ui.componentCatalog=button(ui.composer,"Catalogue composants",0,0,190,function()
+    ui.catalog.materials=true;ui.catalog.selectedProfession=nil;ui.catalog.profession:SetText("Tous les métiers  v");ui.catalog.search:SetText("");ui.catalog.list:SetVerticalScroll(0);showOrderMode("catalog")
+  end)
   ui.itemLabel=label(ui.composer,"Objet ou lien d'objet",0,-28,470); ui.quantityLabel=label(ui.composer,"Quantité",512,-28,110)
   ui.item = edit(ui.composer,6,-52,480,200); ui.quantity = edit(ui.composer,518,-52,90,7); ui.quantity:SetNumeric(true); ui.quantity:SetText("1")
+  ui.item:SetScript("OnTextChanged",function()ui.itemID=nil end)
   ui.addItem=button(ui.composer,"Ajouter",638,-52,180,function()
-    local value = ui.item:GetText(); value = value:match("%[(.-)%]") or value
-    local ok, err = ns.AddLine(draft,value,ui.quantity:GetText())
+    local ok, err = ns.AddLine(draft,ui.item:GetText(),ui.quantity:GetText(),ui.itemID)
     if not ok then status(err,true); return end
     ui.item:SetText(""); ui.quantity:SetText("1"); status("Brouillon modifié, non publié."); renderDraft()
   end)
   ui.draftScroll = scroll(ui.composer,"DeliriumBankDraftScroll",-94,205)
-  ui.noteLabel=label(ui.composer,"Note pour le fabricant",0,-318,880)
+  ui.noteLabel=label(ui.composer,"Note pour les membres",0,-318,880)
   ui.note = edit(ui.composer,6,-342,840,1000)
   ui.note:SetScript("OnTextChanged",function(self) if draft then draft.note = self:GetText() end end)
   ui.saveDraft=button(ui.composer,"Enregistrer le brouillon",0,-388,240,function()
@@ -371,6 +400,9 @@ local function create()
     ns.SaveDraft(ns.PlayerKey,draft); selectedOrder = id; showOrderMode("board"); status(ns.CommStatus)
   end)
   ui.composerHint=label(ui.composer,"Seul « Publier dans la guilde » partage le bordereau. Aucun envoi vers Discord.",0,-428,880,"GameFontHighlightSmall")
+  ui.catalog=ns.CreateOrderCatalog(ui.orders,{label=label,edit=edit,scroll=scroll},function(recipe)
+    showOrderMode("draft",recipe.material and "materials"or "craft");ui.item:SetText(recipe.name);ui.itemID=recipe.itemID;ui.quantity:SetText("1");ui.quantity:SetFocus()
+  end);ui.catalog:SetPoint("TOPLEFT",0,-42)
   ui.status = label(ui,"",24,-618,905,"GameFontHighlightSmall")
   ui.selectTab = function(index)
     if index==5 then ns.OpenMailWindow();return end
@@ -410,10 +442,12 @@ local function create()
     ui.summaryCount:SetWidth(width);ui.summaryLegend:SetWidth(width);ui.summaryEmpty:SetWidth(width-24)
     sizeScroll(ui.summaryScroll,82,width,height-142)
     place(ui.summaryHint,0,height-52,width);place(ui.summaryPrivacy,0,height-20,width)
-    local boardW=math.floor((width-24)*0.34);local draftW=math.floor((width-24)*0.30)
-    place(ui.boardButton,0,0,boardW);place(ui.draftButton,boardW+12,0,draftW);place(ui.orderSync,boardW+draftW+24,0,width-boardW-draftW-24)
+    local navW=math.floor((width-24)/5)
+    ui.boardButton:SetText("Demandes");ui.orderSync:SetText("Synchroniser")
+    for i,b in ipairs({ui.boardButton,ui.draftButton,ui.materialsButton,ui.catalogButton,ui.orderSync})do place(b,(i-1)*(navW+6),0,navW)end
     local innerH=height-42
     ui.board:SetSize(width,innerH);ui.composer:SetSize(width,innerH)
+    ui.catalog.layout(width,innerH)
     ui.orderCount:SetWidth(width);ui.orderEmpty:SetWidth(width-24)
     local listH=math.max(80,math.floor((innerH-145)*0.58))
     sizeScroll(ui.orderScroll,30,width,listH)
@@ -423,7 +457,7 @@ local function create()
     local actionW=math.floor((width-36)/4)
     for index,b in ipairs({ui.take,ui.deposit,ui.closeOrder,ui.cancel})do place(b,(index-1)*(actionW+12),innerH-62,actionW)end
     place(ui.boardHint,0,innerH-27,width)
-    ui.draftHeading:SetWidth(width)
+    ui.draftHeading:SetWidth(width-200);place(ui.componentCatalog,width-190,-4,190)
     local itemW=width-230
     ui.itemLabel:SetWidth(itemW);place(ui.quantityLabel,itemW+18,28,90)
     place(ui.item,6,52,itemW);place(ui.quantity,itemW+18,52,72);place(ui.addItem,itemW+102,52,110)
@@ -459,8 +493,7 @@ local function create()
   end)
   grip:SetScript("OnMouseUp",function()
     if not ui.resizing then return end
-    if InCombatLockdown and InCombatLockdown() and ui.IsProtected and ui:IsProtected() then return end
-    ui:StopMovingOrSizing();ui.resizing=nil;ui.applyLayout();ui.saveSize();ui.savePosition()
+    finishWindowMotion(ui)
   end)
   ui:SetScript("OnSizeChanged",function()
     if ui.layoutQueued then return end
@@ -535,6 +568,8 @@ local artworkEvents = CreateFrame("Frame")
 artworkEvents:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 artworkEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
 artworkEvents:SetScript("OnEvent",function(_,event,_,success)
-  if event=="PLAYER_REGEN_ENABLED" and ui and ui.layoutDeferred then ui.applyLayout()
+  if event=="PLAYER_REGEN_ENABLED" then
+    for _,frame in pairs({ui,mailWindow})do if frame.motionDeferred then finishWindowMotion(frame)end end
+    if ui and ui.layoutDeferred then ui.applyLayout()end
   elseif event=="GET_ITEM_INFO_RECEIVED" and success then ns.RefreshUI() end
 end)

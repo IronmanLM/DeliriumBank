@@ -1,23 +1,28 @@
 local _, ns = ...
 ns = ns or DeliriumBankAPI
-local PREFIX, GUILD = "DELIBANK_ORD1", "Délirium"
+local PREFIX = "DELIBANK_ORD1"
+local function guild()return GetGuildInfo("player")end
 local priority = { CREATE = 0, TAKE = 1, DEPOSIT = 2, CLOSE = 3, CANCEL = 4 }
 local function canonical(name)
   if type(Ambiguate) == "function" then name = Ambiguate(name, "none") end
   return tostring(name or ""):gsub("%-[^%-]+$", ""):lower()
 end
-local function member() return GetGuildInfo("player") == GUILD and GetCurrentRegion() == 3 end
+local function member() return ns.CurrentGuildKey()~=nil end
 local function valid(event)
-  if type(event) ~= "table" or not priority[event.kind] or event.guild ~= GUILD then return false end
+  if type(event) ~= "table" or not priority[event.kind] or not member() or event.guild ~= guild() then return false end
+  if event.guildKey and event.guildKey~=ns.CurrentGuildKey()then return false end
+  if not event.guildKey and (guild()~="Délirium" or GetCurrentRegion()~=3)then return false end
   for _, key in ipairs({"id", "orderId"}) do
     if type(event[key]) ~= "string" or #event[key] > 80 or not event[key]:match("^[%w_:%-]+$") then return false end
   end
   if type(event.actor) ~= "string" or #event.actor < 1 or #event.actor > 120 then return false end
   if type(event.at) ~= "number" or event.at % 1 ~= 0 or event.at < 1 or event.at > GetServerTime() + 300 then return false end
   if event.kind == "CREATE" then
+    if event.requestType~=nil and event.requestType~="craft" and event.requestType~="materials"then return false end
     if event.id ~= event.orderId or type(event.items) ~= "table" or #event.items < 1 or #event.items > 50 or type(event.note or "") ~= "string" or #(event.note or "") > 1000 then return false end
     for _, item in ipairs(event.items) do
       if type(item) ~= "table" or type(item.name) ~= "string" or #item.name < 1 or #item.name > 200 or type(item.count) ~= "number" or item.count % 1 ~= 0 or item.count < 1 or item.count > 1000000 then return false end
+      if item.id~=nil and (type(item.id)~="number"or item.id<1 or item.id>2147483647 or item.id%1~=0)then return false end
     end
   end
   return true
@@ -34,7 +39,7 @@ function ns.OrderList(events)
   for _, event in ipairs(sorted) do
     local order = orders[event.orderId]
     if event.kind == "CREATE" and not order then
-      orders[event.orderId] = { id = event.id, creator = event.actor, createdAt = event.at, updatedAt = event.at, items = ns.Copy(event.items), note = event.note or "", status = "OPEN" }
+      orders[event.orderId] = { id = event.id, creator = event.actor, createdAt = event.at, updatedAt = event.at, items = ns.Copy(event.items), note = event.note or "", requestType=event.requestType or "craft", status = "OPEN" }
     elseif order and event.at >= order.createdAt then
       local creator = canonical(order.creator) == canonical(event.actor)
       local assignee = order.claimedBy and canonical(order.claimedBy) == canonical(event.actor)
@@ -51,7 +56,7 @@ function ns.OrderList(events)
   table.sort(list, function(a,b) if a.createdAt == b.createdAt then return a.id < b.id end return a.createdAt > b.createdAt end)
   return list
 end
-local function enc(value) return tostring(value or ""):gsub("([^%w_.%-])",function(c) return string.format("%%%02X",c:byte()) end) end
+local function enc(value) return (tostring(value or ""):gsub("([^%w_.%-])",function(c) return string.format("%%%02X",c:byte()) end)) end
 local function dec(value) return (value:gsub("%%(%x%x)",function(h) return string.char(tonumber(h,16)) end)) end
 local function split(value, separator)
   local out = {}
@@ -60,26 +65,35 @@ local function split(value, separator)
 end
 function ns.EncodeOrder(event)
   local items = {}
-  for _, item in ipairs(event.items or {}) do items[#items + 1] = enc(item.name) .. "," .. item.count end
-  return table.concat({"E1", event.id, event.orderId, event.kind, event.at, enc(event.actor), enc(event.guild), enc(event.note), table.concat(items,";")},"|")
+  for _, item in ipairs(event.items or {}) do items[#items + 1] = enc(item.name) .. "," .. item.count..","..(item.id or "") end
+  return table.concat({"E2", event.id, event.orderId, event.kind, event.at, enc(event.actor), enc(event.guild), enc(event.note), table.concat(items,";"),event.requestType or "craft",enc(event.guildKey or ns.CurrentGuildKey())},"|")
 end
 function ns.DecodeOrder(wire)
   if type(wire) ~= "string" or #wire > 20000 then return nil end
   local p = split(wire,"|")
-  if #p ~= 9 or p[1] ~= "E1" then return nil end
+  local modern=p[1]=="E2"
+  if not ((modern and #p==11)or(p[1]=="E1"and #p==9)) then return nil end
   local event = { id = p[2], orderId = p[3], kind = p[4], at = tonumber(p[5]), actor = dec(p[6]), guild = dec(p[7]), note = dec(p[8]), items = {} }
+  if modern then event.requestType=p[10];event.guildKey=dec(p[11]);if event.guildKey==""then return nil end end
   if p[9] ~= "" then
     for _, cell in ipairs(split(p[9],";")) do
       local values = split(cell,",")
-      if #values ~= 2 then return nil end
-      event.items[#event.items + 1] = { name = dec(values[1]), count = tonumber(values[2]) }
+      if #values ~= (modern and 3 or 2) then return nil end
+      if modern and values[3]~=""and not tonumber(values[3])then return nil end
+      event.items[#event.items + 1] = { name = dec(values[1]), count = tonumber(values[2]),id=modern and tonumber(values[3])or nil }
     end
   end
   return valid(event) and event or nil
 end
 local queue, pumping, assemblies, announced = {}, false, {}, {}
 local announcementSeq = 0
+local queueGuild
+local function context()
+  local key=ns.CurrentGuildKey()
+  if key~=queueGuild then queueGuild=key;queue={};assemblies={};announced={}end
+end
 local function pump()
+  context()
   if #queue == 0 then pumping = false; return end
   local message = table.remove(queue,1)
   if member() and C_ChatInfo and type(C_ChatInfo.SendAddonMessage) == "function" then
@@ -95,13 +109,15 @@ local function pump()
   C_Timer.After(0.15,pump)
 end
 local function enqueue(message)
+  context()
   if #queue >= 4000 then return nil, "Synchronisation occupée ; réessaie dans quelques instants." end
   queue[#queue + 1] = message
   if not pumping then pumping = true; C_Timer.After(0.05,pump) end
   return true
 end
 local function ready()
-  if not member() then return nil, "Réservé aux membres de Délirium." end
+  context()
+  if not member() then return nil, "Rejoins une guilde pour publier une demande." end
   if not C_ChatInfo or type(C_ChatInfo.SendAddonMessage) ~= "function" or type(C_ChatInfo.RegisterAddonMessagePrefix) ~= "function" then return nil, "Le canal d'addon de guilde n'est pas disponible." end
   local ok, result = pcall(C_ChatInfo.RegisterAddonMessagePrefix,PREFIX)
   if not ok or result == false then return nil, "Impossible d'ouvrir le canal d'addon de guilde." end
@@ -112,6 +128,7 @@ local function eventStore()
   private.guildEvents = private.guildEvents or {}
   return private.guildEvents
 end
+ns.OrderEvents=eventStore
 local function eventCount()
   local total = 0
   for _ in pairs(eventStore()) do total = total + 1 end
@@ -140,7 +157,7 @@ function ns.PublishDraft(draft)
   if #draft.items < 1 then return nil, "Ajoute au moins un objet au bordereau." end
   if eventCount() >= 1000 then return nil, "Le registre local est plein." end
   local id = newid()
-  local event = { id = id, orderId = id, kind = "CREATE", at = GetServerTime(), actor = ns.PlayerName, guild = GUILD, items = ns.Copy(draft.items), note = draft.note or "" }
+  local event = { id = id, orderId = id, kind = "CREATE", at = GetServerTime(), actor = ns.PlayerName, guild = guild(), guildKey=ns.CurrentGuildKey(), requestType=draft.requestType or "craft",items = ns.Copy(draft.items), note = draft.note or "" }
   if not valid(event) then return nil, "Le bordereau contient des valeurs invalides." end
   ok, err = broadcast(event,false)
   if not ok then return nil, err end
@@ -163,7 +180,7 @@ function ns.OrderAction(orderId, kind)
     (kind == "CANCEL" and order.status ~= "CLOSED" and order.status ~= "CANCELLED" and canonical(order.creator) == actor)
   if not allowed then return nil, "Cette action n'est plus disponible pour ce personnage." end
   if eventCount() >= 1000 then return nil, "Le registre local est plein." end
-  local event = { id = newid(), orderId = orderId, kind = kind, at = math.max(GetServerTime(),order.updatedAt), actor = ns.PlayerName, guild = GUILD }
+  local event = { id = newid(), orderId = orderId, kind = kind, at = math.max(GetServerTime(),order.updatedAt), actor = ns.PlayerName, guild = guild(),guildKey=ns.CurrentGuildKey() }
   ok, err = broadcast(event,false)
   if not ok then return nil, err end
   eventStore()[event.id] = event
@@ -182,17 +199,18 @@ function ns.RequestOrders()
   return true
 end
 function ns.ReceiveOrders(prefix, message, channel, sender)
+  context()
   if prefix ~= PREFIX or channel ~= "GUILD" or not member() or type(message) ~= "string" or #message > 255 then return end
   if message == "R1" then
     if canonical(sender) == canonical(ns.PlayerName) then return end
     ns._requests = ns._requests or {}
     if GetServerTime() - (ns._requests[sender] or 0) < 20 then return end
     ns._requests[sender] = GetServerTime()
-    local requestSeq = announcementSeq
+    local requestSeq,requestGuild = announcementSeq,ns.CurrentGuildKey()
     C_Timer.After(1 + math.random()*2,function()
-      if not member() then return end
+      if not member()or requestGuild~=ns.CurrentGuildKey() then return end
       for _, event in pairs(eventStore()) do
-        if (announced[event.id] or 0) <= requestSeq then broadcast(event,true) end
+        if valid(event)and (announced[event.id] or 0) <= requestSeq then broadcast(event,true) end
       end
     end)
     return

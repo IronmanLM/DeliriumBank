@@ -182,7 +182,7 @@ GameTooltip.HookScript=function(self,event,fn)self.hooks=self.hooks or {};self.h
 local clearTooltip=GameTooltip.ClearLines
 GameTooltip.ClearLines=function(self)clearTooltip(self);self.values={};if self.hooks and self.hooks.OnTooltipCleared then self.hooks.OnTooltipCleared(self)end end
 `);
-  for(const file of ['LocalModel.lua','CraftModel.lua','Settings.lua','DeliriumBank.lua','BugReport.lua','Orders.lua','Bags.lua','Sharing.lua','ClothData.lua','SkinningData.lua','Cloth.lua','PetLearning.lua','MailActions.lua','MailRules.lua','MailRulesUI.lua','MailWorkspace.lua','Mail.lua','Crafts.lua','CraftWithdraw.lua','CraftBatch.lua','CraftUI.lua','UI.lua','Minimap.lua'])run(fs.readFileSync('addon/DeliriumBank/'+file,'utf8'));
+  for(const file of ['LocalModel.lua','CraftModel.lua','Settings.lua','DeliriumBank.lua','BugReport.lua','SearchUI.lua','Orders.lua','GuildRecipes.lua','OrderNeeds.lua','Bags.lua','Sharing.lua','ClothData.lua','SkinningData.lua','Cloth.lua','PetLearning.lua','MailActions.lua','MailRules.lua','MailRulesUI.lua','MailWorkspace.lua','Mail.lua','Crafts.lua','CraftWithdraw.lua','CraftBatch.lua','CraftUI.lua','OrderCatalogUI.lua','UI.lua','Minimap.lua'])run(fs.readFileSync('addon/DeliriumBank/'+file,'utf8'));
   run(`fire('PLAYER_ENTERING_WORLD');flush()`);
   const initial=result('table.concat(outbox,"\\n")');run('outbox={}');
   const initialMessages=initial?initial.split('\n'):[];
@@ -329,7 +329,7 @@ DeliriumBankAPI.PlayerName=oldName
 assert(DeliriumBankAPI.AddLine({items={}},'Cuir léger',0)==nil)
 local draft={items={{name='Sac en cuir',count=2}},note='Pour les rerolls'}
 assert(DeliriumBankAPI.SaveDraft(DeliriumBankAPI.PlayerKey,draft));assert(#outbox==0,'enregistrer un brouillon reste privé')
-SlashCmdList.DELIRIUMBANK('commandes');click('Nouvelle commande');click('Enregistrer le brouillon')
+SlashCmdList.DELIRIUMBANK('commandes');click('Objet à crafter');click('Enregistrer le brouillon')
 `);
 const sharing=client('Membre Partage');
 sharing.run(`
@@ -782,6 +782,43 @@ DeliriumBankWindow.mockLeft=430;DeliriumBankWindow.mockTop=1230
 DeliriumBankResizeGrip.scripts.OnMouseDown(nil,'LeftButton');DeliriumBankResizeGrip.scripts.OnMouseUp()
 assert(DeliriumBankAPI.Preferences().windowPosition.x==430 and DeliriumBankAPI.Preferences().windowPosition.y==-210,'position aussi mémorisée après redimensionnement')
 `);
+const combatMotion=client('Déplacement interrompu par combat');
+combatMotion.run(`
+local ns=DeliriumBankAPI;ns.OpenBagWindow();ns.ToggleUI(5)
+ns.Preferences().keepOpenInCombat=true
+local main,mail=DeliriumBankWindow,DeliriumBankMailWindow
+local stopped={};local started=0
+for _,frame in ipairs({main,mail})do
+ frame.StopMovingOrSizing=function(self)assert(not mockCombat,'StopMovingOrSizing interdit en combat');stopped[self]=(stopped[self]or 0)+1 end
+ frame.StartMoving=function()assert(not mockCombat);started=started+1 end
+ frame.StartSizing=function()assert(not mockCombat);started=started+1 end
+ -- Simulate a client that reports no protection here but still blocks the call.
+ frame.IsProtected=function()return false end
+end
+for _,case in ipairs({{main,DeliriumBankResizeGrip,'windowPosition','windowWidth'},{mail,DeliriumBankMailResizeGrip,'mailWindowPosition','mailWindowWidth'}})do
+ local frame,grip,posKey,sizeKey=table.unpack(case)
+ for _,resize in ipairs({false,true})do
+  mockCombat=false;frame.mockLeft=100;frame.mockTop=1200
+  frame.scripts.OnDragStop(frame)
+  local before=stopped[frame];local previous=ns.Copy(ns.Preferences()[posKey]);local previousSize=ns.Preferences()[sizeKey]
+  if resize then grip.scripts.OnMouseDown(nil,'LeftButton')else frame.scripts.OnDragStart(frame)end
+  frame.mockLeft=250;frame.mockTop=1100
+  mockCombat=true;fire('PLAYER_REGEN_DISABLED')
+  if resize then grip.scripts.OnMouseUp()else frame.scripts.OnDragStop(frame)end
+  frame.scripts.OnDragStop(frame)
+  assert(stopped[frame]==before,'aucun arrêt protégé malgré IsProtected=false')
+  assert(ns.Preferences()[posKey].x==previous.x and ns.Preferences()[sizeKey]==previousSize,'pas de sauvegarde partielle en combat')
+  local beforeStart=started;frame.scripts.OnDragStart(frame);grip.scripts.OnMouseDown(nil,'LeftButton')
+  assert(started==beforeStart,'aucun démarrage de déplacement ou taille en combat')
+  mockCombat=false;fire('PLAYER_REGEN_ENABLED');flush()
+  assert(stopped[frame]==before+1 and not frame.resizing,'un seul arrêt différé à la sortie du combat')
+  assert(ns.Preferences()[posKey].x==250 and ns.Preferences()[posKey].y==-340,'position finale sauvegardée après combat')
+  if resize then assert(ns.Preferences()[sizeKey]==math.floor(frame:GetWidth()),'taille finale sauvegardée après combat')end
+  fire('PLAYER_REGEN_ENABLED');flush();assert(stopped[frame]==before+1,'aucune répétition de l’arrêt')
+ end
+end
+`);
+console.log('Déplacement et taille : arrêt et sauvegarde différés hors combat pour les fenêtres principale et courrier, indépendamment de IsProtected.');
 const fallback=client('Joueur Secours');
 fallback.run(`
 ContainerFrameItemButtonMixin=nil
@@ -825,7 +862,7 @@ assert.equal(stranger.result('DeliriumBankPrivate.guildEvents and #DeliriumBankA
 const denied=client('Fabricant Bloqué');
 denied.run(`
 assert(DeliriumBankAPI.SaveDraft(DeliriumBankAPI.PlayerKey,{items={{name='Sac',count=2}},note=''}))
-SlashCmdList.DELIRIUMBANK('commandes');click('Nouvelle commande');click('Publier dans la guilde')
+SlashCmdList.DELIRIUMBANK('commandes');click('Objet à crafter');click('Publier dans la guilde')
 C_ChatInfo.SendAddonMessage=function()return 7 end
 flush();assert(DeliriumBankAPI.CommError==true,'un refus du jeu est signalé, sans publication de chat')
 `);
@@ -1062,7 +1099,7 @@ local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
 DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankAPI.Preferences().bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.1.4','diagnostic enregistré au reload')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.1.5','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
 local firstError=DeliriumBankPrivate.bagSecurityError
 assert(firstError.version==DeliriumBankAPI.Version and firstError.combat==false,'version et combat enregistrés au moment du blocage')
@@ -1751,3 +1788,129 @@ row.recipe.tools={};row.nameHit.scripts.OnEnter(row.nameHit)
 assert(table.concat(GameTooltip.lines,'\\n'):find('Aucun matériel supplémentaire indiqué',1,true),'recette sans matériel distinguée du matériel inconnu')
 `);
 console.log('Crafts : lots, chaînes, surplus, ressources communes, cycles, sources sans doublons, relevé Forever privé, étapes manuelles et succès réels.');
+
+const needsAuthor=client('Demandeuse Guilde');
+const needsReader=client('Artisan Guilde');
+needsAuthor.run(`
+local ns=DeliriumBankAPI
+local draft={items={},requestType='materials',note='Pour mes crafts'}
+assert(ns.AddLine(draft,'|Hitem:8170|h[Cuir robuste]|h',7))
+assert(draft.items[1].id==8170 and draft.items[1].name=='Cuir robuste')
+assert(ns.SaveDraft(ns.PlayerKey,draft));local saved=ns.Draft(ns.Private(),ns.PlayerKey)
+assert(saved.requestType=='materials' and saved.items[1].id==8170,'type et identifiant persistants')
+needId=assert(ns.PublishDraft(saved));flush()
+`);
+const needsMessages=needsAuthor.messages();needsReader.receive([...needsMessages].reverse(),'Demandeuse Guilde');
+needsReader.run(`
+local ns=DeliriumBankAPI
+assert(ns.ItemNeeds(8170,'Autre langue')[1].count==7,'identifiant partagé indépendant du nom')
+assert(#ns.ItemNeeds(8171,'Cuir robuste')==0,'identifiant différent jamais associé par le nom')
+assert(ns.OrderList(ns.OrderEvents())[1].requestType=='materials')
+local tooltip={lines={'Information native'}}
+function tooltip:GetItem()return 'Cuir robuste','|Hitem:8170|h[Cuir robuste]|h'end
+function tooltip:AddLine(line)self.lines[#self.lines+1]=line end
+function tooltip:NumLines()return #self.lines end
+ns.AppendItemNeeds(tooltip);ns.AppendItemNeeds(tooltip)
+assert(#tooltip.lines==2 and tooltip.lines[1]=='Information native' and tooltip.lines[2]:find('Need par Demandeuse Guilde : 7',1,true),'ajout sans remplacer ni dupliquer l’infobulle')
+local originalSecret=issecretvalue;issecretvalue=function(v)return v=='secret'end
+tooltip.GetItem=function()return 'secret','secret'end;ns.AppendItemNeeds(tooltip);assert(#tooltip.lines==2,'valeurs secrètes ignorées');issecretvalue=originalSecret
+assert(ns.OrderAction(ns.OrderList(ns.OrderEvents())[1].id,'TAKE'));flush()
+assert(ns.ItemNeeds(8170,'Cuir robuste')[1].count==7,'besoin actif pendant la prise en charge')
+assert(ns.OrderAction(ns.OrderList(ns.OrderEvents())[1].id,'DEPOSIT'));flush()
+assert(#ns.ItemNeeds(8170,'Cuir robuste')==0,'dépôt déclaré retire le besoin')
+guildName='Une autre guilde';assert(#ns.OrderList(ns.OrderEvents())==0 and #ns.ItemNeeds(8170,'Cuir robuste')==0,'changement de guilde isolé')
+guildName='Délirium'
+local legacy='E1|old|old|CREATE|'..GetServerTime()..'|Ancien|D%C3%A9lirium||Cuir,2'
+assert(ns.DecodeOrder(legacy).requestType==nil,'ancien protocole conservé comme craft')
+local bad=ns.EncodeOrder({id='bad',orderId='bad',kind='CREATE',at=GetServerTime(),actor='Test',guild='Délirium',items={{name='Cuir',count=1}},requestType='inconnu'})
+assert(not ns.DecodeOrder(bad),'type inconnu refusé')
+`);
+needsAuthor.run(`
+local ns=DeliriumBankAPI
+assert(ns.OrderAction(needId,'CANCEL'));flush();assert(#ns.ItemNeeds(8170,'Cuir robuste')==0,'annulation retire le besoin')
+assert(ns.PublishDraft({items={{name='Cuir robuste',id=8170,count=5}},requestType='craft'}));flush()
+assert(#ns.ItemNeeds(8170,'Cuir robuste')==0,'une commande de craft ne crée pas un besoin de composants')
+SlashCmdList.DELIRIUMBANK('commandes');local ui=DeliriumBankWindow;click('Composants')
+ui.item:SetText('|Hitem:2589|h[Étoffe de lin]|h');ui.quantity:SetText('12');click('Ajouter')
+assert(ui.draftHeading:GetText():find('Besoin de composants',1,true),'formulaire distinct pour les composants')
+ui.selectTab(2)
+ui.search:SetText('cuir');assert(ui.search.clearButton:IsShown());ui.search.clearButton.scripts.OnClick()
+assert(ui.search:GetText()=='' and not ui.search.clearButton:IsShown(),'croix efface et se masque')
+`);
+const catalogA=client('Tanneuse Guilde');const catalogB=client('Client Guilde');
+catalogA.run(`
+local ns=DeliriumBankAPI
+ns.CraftStore().recipes={a={itemID=8170,spellID=123,name='Cuir robuste',profession='Travail du cuir',observedAt=GetServerTime()},b={itemID=2581,name='Bandage',profession='Secourisme',observedAt=GetServerTime()}}
+assert(ns.RequestGuildRecipes());flush()
+`);
+function deliverCatalog(target,messages,sender){for(const message of messages)target.run(`DeliriumBankAPI.ReceiveGuildRecipes('DELIBANK_REC1',${JSON.stringify(message)},'GUILD',${JSON.stringify(sender)})`);}
+const catalogMessages=catalogA.messages();deliverCatalog(catalogB,[...catalogMessages].reverse(),'Tanneuse Guilde');
+catalogB.run(`
+local ns=DeliriumBankAPI
+local rows=ns.GuildRecipeCatalog('cuir');assert(#rows==1 and rows[1].artisans[1]=='Tanneuse Guilde','catalogue multi-client par objet et artisan')
+assert(#ns.GuildRecipeCatalog('', 'Secourisme')==1,'filtre métier')
+assert(#ns.GuildRecipeCatalog('tanneuse')==2,'recherche artisan')
+ns.CraftStore().recipes={a={itemID=8170,name='Cuir robuste',profession='Travail du cuir'}}
+rows=ns.GuildRecipeCatalog('Cuir');assert(#rows==1 and #rows[1].artisans==2,'objet commun regroupé sans perdre les artisans')
+SlashCmdList.DELIRIUMBANK('commandes');click('Artisans')
+local ui=DeliriumBankWindow;assert(ui.catalog:IsShown())
+local catalog=ui.catalog
+catalog.profession.scripts.OnClick(catalog.profession)
+local filter;for _,option in ipairs(catalog.profession.menu.rows)do if option.value=='Secourisme'then filter=option end end
+assert(filter,'choix des métiers présents');filter.scripts.OnClick(filter)
+assert(catalog.selectedProfession=='Secourisme' and catalog.hint:GetText():find('1 objet',1,true),'filtre visible appliqué')
+catalog.profession.scripts.OnClick(catalog.profession);catalog.profession.menu.rows[1].scripts.OnClick(catalog.profession.menu.rows[1])
+assert(not catalog.selectedProfession,'retour à tous les métiers')
+catalog.layout(530,250)
+for _,row in ipairs(catalog.rows)do if row:IsShown()then assert(row:GetWidth()==500 and row:GetHeight()<=50,'lignes compactes adaptées à la largeur')end end
+catalog.search:SetText('aucun-resultat');assert(catalog.empty.shown,'état vide lisible')
+ui.catalog.search:SetText('robuste');assert(ui.catalog.search.clearButton:IsShown())
+local selected;for _,row in ipairs(ui.catalog.rows)do if row.recipe and row.recipe.itemID==8170 then selected=row end end
+assert(selected,'recette visible dans le catalogue');selected.scripts.OnClick(selected)
+assert(ui.mode=='draft' and ui.item:GetText()=='Cuir robuste' and ui.itemID==8170,'clic prépare le brouillon, sans publier')
+ui.quantity:SetText('2');click('Ajouter');assert(ui.draftScroll.rows[1].name:GetText()=='Cuir robuste')
+guildName='Autre guilde';local isolated=ns.GuildRecipeCatalog('');assert(#isolated==1 and #isolated[1].artisans==1 and isolated[1].artisans[1]==ns.PlayerName,'seules mes recettes suivent mon personnage dans une autre guilde');guildName='Délirium'
+local bad=ns.EncodeGuildRecipes('Usurpée',{{itemID=1,profession='Test',name='Test'}},GetServerTime())
+assert(ns.DecodeGuildRecipes(bad),'codage de catalogue valide')
+assert(not ns.DecodeGuildRecipes('C1|D%C3%A9lirium|Test|0'),'instantané invalide rejeté')
+`);
+catalogA.run(`
+local ns=DeliriumBankAPI;clock=clock+31
+ns.CraftStore().recipes={
+ a={itemID=100,profession='Ingénierie',name='Produit A',reagents={{id=2318,count=2,name='Cuir léger'},{id=2840,count=1,name='Barre de cuivre'}}},
+ b={itemID=101,profession='Travail du cuir',name='Produit B',reagents={{id=2318,count=3,name='Cuir léger'}}},
+ c={itemID=102,profession='Travail du cuir',name='Produit C',reagents={{id=2318,count=1,name='Cuir léger'}}}}
+assert(ns.ShareGuildRecipes(true));flush()
+`);
+const materialClient=client('Lecteur Composants');deliverCatalog(materialClient,catalogA.messages(),'Tanneuse Guilde');
+materialClient.run(`
+local ns=DeliriumBankAPI;local rows=ns.GuildRecipeCatalog('cuir léger',nil,true)
+assert(#rows==2 and rows[1].profession~=rows[2].profession,'composant présent dans chaque métier sans doublon interne')
+local leather=ns.GuildRecipeCatalog('', 'Travail du cuir',true);assert(#leather==1)
+local count=0;for _ in pairs(leather[1].uses)do count=count+1 end;assert(count==2,'recettes utilisatrices regroupées')
+assert(#ns.GuildRecipeCatalog('cuivre',nil,true)==1,'recherche de composants')
+SlashCmdList.DELIRIUMBANK('commandes');click('Composants');click('Catalogue composants')
+local ui=DeliriumBankWindow;assert(ui.catalog.materials and ui.catalog:IsShown())
+ui.catalog.search:SetText('cuir léger');local found
+for _,row in ipairs(ui.catalog.rows)do if row:IsShown()and row.recipe.itemID==2318 then found=row;break end end
+assert(found);found.scripts.OnClick(found)
+assert(ui.mode=='draft'and ui.itemID==2318 and ui.draftHeading:GetText():find('Composants',1,true),'sélection vers demande de composants')
+assert(ns.DecodeGuildRecipes('C1|'..ns.CurrentGuildKey()..'|Test|'..GetServerTime()..';1|0|Test|Produit|'..GetServerTime()),'anciens catalogues C1 encore lisibles')
+local invalid=ns.EncodeGuildRecipes('Test',{{itemID=1,profession='Test',name='Test',reagents={{id=2,count=-1,name='Erreur'}}}},GetServerTime())
+assert(not ns.DecodeGuildRecipes(invalid),'quantité de composant invalide rejetée')
+`);
+const forgedCatalog=client('Vérification Usurpation');deliverCatalog(forgedCatalog,catalogMessages.filter(m=>m!=='R1'),'Un autre membre');
+assert.equal(forgedCatalog.result('#DeliriumBankAPI.GuildRecipeCatalog("")'),'0');
+catalogA.run(`DeliriumBankAPI.CraftStore().recipes={};clock=clock+31;assert(DeliriumBankAPI.ShareGuildRecipes(true));flush()`);
+deliverCatalog(catalogB,catalogA.messages(),'Tanneuse Guilde');
+catalogB.run(`DeliriumBankAPI.CraftStore().recipes={};assert(#DeliriumBankAPI.GuildRecipeCatalog('')==0,'instantané vide remplace les anciennes recettes')`);
+console.log('Demandes : types, liens et IDs persistants, E1/E2, besoin en infobulle non destructif, dépôt/annulation, guilde isolée, catalogue multi-client et croix de recherche validés.');
+const catalogThrottle=client('Débit Catalogue');
+catalogThrottle.run(`
+local ns=DeliriumBankAPI;local original=C_ChatInfo.SendAddonMessage;local calls=0
+C_ChatInfo.SendAddonMessage=function(...)calls=calls+1;if calls<=2 then return 3 end;return original(...)end
+assert(ns.RequestGuildRecipes());flush()
+assert(calls==4 and #outbox==2,'limitation temporaire : requête et instantané conservés, deux reprises bornées')
+clock=clock+31;outbox={};calls=0;C_ChatInfo.SendAddonMessage=function()calls=calls+1;return 7 end
+ns.RequestGuildRecipes();flush();assert(calls==1 and ns.RecipeCatalogStatus:find('refusé',1,true),'refus définitif sans boucle de tentatives')
+`);

@@ -123,6 +123,7 @@ function ns.CaptureCrafts()
   for key,r in pairs(recipes)do cache.recipes[key]=r end
   local count=0;for _ in pairs(recipes)do count=count+1 end
   cache.scans[profession]={observedAt=GetServerTime(),count=count,partial=not full}
+  if ns.ShareGuildRecipes then ns.ShareGuildRecipes(false)end
   ns.CraftStatus=count.." recette(s) relevée(s) · "..profession..(full and "" or " · Vue du métier, relevé cumulatif")
   refresh();return true
 end

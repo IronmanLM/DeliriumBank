@@ -1,3 +1,21 @@
+# Délirium Bank 2.1.5
+
+- **Deux types de demandes** : objets à faire fabriquer et listes de composants recherchés.
+- **Catalogue des artisans de la guilde** : produits regroupés par métier, recherche par objet, métier ou artisan, puis sélection vers un brouillon de commande.
+- **Présentation lisible en colonnes** : objets et artisans séparés, texte agrandi, lignes alternées et filtre par métier. Un produit connu par plusieurs artisans n'apparaît qu'une fois par métier ; leurs noms sont regroupés et détaillés au survol.
+- **Catalogue des composants par métier** : accessible depuis le formulaire Composants. Un composant commun figure dans chaque métier qui l'utilise, une seule fois dans chaque liste. Recherche, filtre et sélection vers une demande ; les listes proviennent des recettes relevées, elles ne constituent pas une base exhaustive du jeu.
+- **Besoins dans les infobulles** : les demandes de composants actives ajoutent « Need par Nom : quantité », sans remplacer les informations de l'objet. Le signalement s'arrête au dépôt déclaré, à la réception ou à l'annulation ; les quantités indiquent la demande initiale.
+- **Partage limité à la guilde courante**, avec synchronisation du catalogue et conservation des relevés reçus. Le catalogue ne garantit pas la disponibilité immédiate des artisans.
+- **Croix pour effacer les recherches** dans les sacs, banques, crafts, courriers et le catalogue.
+- **Correctif de déplacement en combat** : arrêt et sauvegarde des fenêtres différés jusqu'à la sortie du combat pour éviter l'appel bloqué StopMovingOrSizing.
+
+**Important :** les participants doivent mettre l'addon à jour pour échanger les nouveaux bordereaux. Ouvrez vos métiers pour relever les recettes, puis Bordereaux → Artisans → Synchroniser. Sélectionner un produit prépare un brouillon ; le bouton Publier reste nécessaire pour transmettre une demande.
+
+Validation : suite complète de tests réussie, échanges entre clients simulés, besoins en infobulle, séparation des guildes, composants communs à plusieurs métiers et absence de doublons internes. En jeu : catalogue de 143 produits et 138 entrées composant/métier, recherche, effacement, filtre Ingénierie (93 produits), défilement, sélection vers le formulaire et envoi du catalogue vérifiés. Réception et infobulles entre deux vrais joueurs, ainsi que le cas de déplacement en combat, restent à confirmer.
+
+**Mise à jour :** WowUp → Mes addons → Rechercher les mises à jour → Mettre à jour Délirium Bank, puis `/reload` dans WoW. Le menu doit afficher **2.1.5**.
+
+
 # Délirium Bank 2.1.4
 
 - **Sacs spécialisés séparés** : les sacs d'âmes des démonistes, les carquois et les gibernes apparaissent chacun dans une section à droite, sous le sac de composants.

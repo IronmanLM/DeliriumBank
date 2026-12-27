@@ -40,6 +40,7 @@ function ns.CreateMailWorkspace(parent,helpers)
   end)
   panel.search=edit(panel,"DeliriumBankMailSearch",6,-120,400)
   panel.search:SetScript("OnTextChanged",function()if mode=="inbox"then ns.RenderMail()end end)
+  ns.SearchClear(panel.search)
   panel.collect=h.button(panel,"Récupérer affichés",0,0,180,function()status(ns.MailCollectMany(panel.visibleMessages))end)
   panel.composer=h.scroll(panel,"DeliriumBankMailComposerScroll",-120,330);local content=panel.composer.content
   h.label(content,"Destinataire",0,-7,112)

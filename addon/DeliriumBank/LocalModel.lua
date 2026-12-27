@@ -144,21 +144,25 @@ function ns.IconLayout(summary, filtered)
   layout.height = math.max(1,y)
   return layout
 end
-function ns.AddLine(draft, name, quantity)
+function ns.AddLine(draft, name, quantity, id)
+  local linkID=type(name)=="string" and tonumber(name:match("item:(%d+)"))
+  if linkID then id=linkID;name=name:match("%[(.-)%]") or name end
   name = tostring(name or ""):match("^%s*(.-)%s*$")
   quantity = tonumber(quantity)
   if name == "" or #name > 200 then return nil, "Indique un objet (200 caractères maximum)." end
   if not quantity or quantity < 1 or quantity > 1000000 or quantity ~= math.floor(quantity) then return nil, "La quantité doit être un nombre entier entre 1 et 1 000 000." end
   if #draft.items >= 50 then return nil, "Le bordereau peut contenir 50 lignes maximum." end
-  draft.items[#draft.items + 1] = { name = name, count = quantity }
+  if id~=nil and (type(id)~="number" or id<1 or id>2147483647 or id%1~=0)then return nil,"Identifiant d’objet invalide."end
+  draft.items[#draft.items + 1] = { name = name, count = quantity, id=id }
   return true
 end
 function ns.SaveDraft(key, draft)
   if not key then return nil, "Le personnage n'est pas encore prêt." end
   if #draft.items > 50 or #(draft.note or "") > 1000 then return nil, "Bordereau trop long." end
-  local checked = { items = {}, note = draft.note or "", savedAt = GetServerTime() }
+  local checked = { items = {}, note = draft.note or "", requestType=draft.requestType or "craft", savedAt = GetServerTime() }
+  if checked.requestType~="craft" and checked.requestType~="materials"then return nil,"Type de demande invalide."end
   for _, item in ipairs(draft.items) do
-    local ok, err = ns.AddLine(checked, item.name, item.count)
+    local ok, err = ns.AddLine(checked, item.name, item.count,item.id)
     if not ok then return nil, err end
   end
   ns.Private().drafts[key] = checked

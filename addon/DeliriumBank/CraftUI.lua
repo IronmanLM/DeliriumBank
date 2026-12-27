@@ -144,6 +144,7 @@ function ns.CreateCraftPanel(parent,helpers)
   end)
   tip(panel.scan,"Actualiser les recettes","Initialise le métier sélectionné et relit ses recettes, sans désactiver le remplacement Blizzard. Sur Tous les métiers, utilise le métier courant ou le dernier relevé.")
   panel.search=h.edit(panel,0,0,200,100);panel.search:SetScript("OnTextChanged",function()if panel.list then panel.list:SetVerticalScroll(0);ns.RenderCrafts()end end)
+  ns.SearchClear(panel.search)
   panel.profession=dropdown("Tous les métiers",function()
     local entries={{label="Tous les métiers",value=false}};local seen={};local names={}
     for _,r in pairs(ns.CraftStore().recipes)do if not seen[r.profession]then seen[r.profession]=true;names[#names+1]=r.profession end end

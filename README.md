@@ -1,6 +1,6 @@
-## Version 2.1.4 : sacs spécialisés séparés
+## Version 2.1.5 : bordereaux et catalogues de guilde
 
-Sacs d'âmes, carquois et gibernes affichés sous les composants, dans la colonne de droite, sur quatre cases par ligne. Le trousseau et la monnaie restent en dessous. Voir [les notes de version](CHANGELOG.md).
+Commandes de craft et besoins en composants, catalogues par métier avec recherche et filtre, artisans regroupés, composants présents dans chaque métier qui les utilise, signalement des besoins en infobulle et correctif de déplacement en combat. Voir [les notes de version](CHANGELOG.md).
 
 # Delirium Bank — WoW Forever
 
