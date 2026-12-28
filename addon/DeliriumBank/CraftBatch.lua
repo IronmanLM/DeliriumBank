@@ -56,6 +56,42 @@ function ns.NewCraftSelection(recursive)
   for id,n in pairs(plan.missing)do job.raw[id]=(job.raw[id] or 0)+n end
   ns.CraftStore().job=job;return true
 end
+function ns.OrderCraftSelection(orderId)
+  local order
+  for _,o in ipairs(ns.OrderList(ns.OrderEvents()))do if o.id==orderId then order=o;break end end
+  if not order or order.requestType=="materials"then return nil,"Sélectionne une commande d’objets à fabriquer."end
+  if order.status~="OPEN"and not(order.status=="TAKEN"and(order.claimedBy or""):lower()==(ns.PlayerName or""):lower())then return nil,"Commande terminée ou prise par un autre artisan."end
+  local recipes=ns.CraftStore().recipes;local draft={}
+  for _,item in ipairs(order.items)do
+    local matches={}
+    for key,r in pairs(recipes)do
+      if not r.unsupported and #(r.reagents or{})>0 and((item.id and r.itemID==item.id)or(not item.id and(r.name or""):lower()==item.name:lower()))then matches[#matches+1]={key=key,recipe=r}end
+    end
+    if #matches~=1 then return nil,(#matches==0 and "Recette non relevée ou indisponible : "or "Plusieurs recettes possibles : ")..ns.Text(item.name)..". Ouvre ton métier pour actualiser les recettes."end
+    local m=matches[1];draft[m.key]=(draft[m.key]or 0)+item.count
+    local output=m.recipe.outputMin or 1
+    if type(output)~="number"or output<1 or output%1~=0 or math.ceil(draft[m.key]/output)>ns.CraftBatchLimit then return nil,"Quantité trop grande ou rendement invalide : "..ns.Text(item.name)end
+  end
+  if not next(draft)then return nil,"Cette commande ne contient aucun objet."end
+  return draft,order
+end
+function ns.NewOrderCraftJob(orderId,confirmed)
+  if InCombatLockdown and InCombatLockdown()then return nil,"Préparation disponible après le combat."end
+  if ns.CraftIsPending()or ns.CraftWithdrawalPending()then return nil,"Attends la fin de l’action en cours."end
+  local selection,order=ns.OrderCraftSelection(orderId);if not selection then return nil,order end
+  local cache=ns.CraftStore();local oldJob,oldDraft=cache.job,cache.draft
+  if oldJob and oldJob.orderId==orderId and oldJob.orderGuildKey==ns.CurrentGuildKey()and not ns.CraftJobFinished(oldJob)then return true end
+  if not confirmed and((oldJob and not ns.CraftJobFinished(oldJob))or next(oldDraft or{}))then return nil,"Remplacer le plan et la sélection actuels par cette commande ?","confirm"end
+  cache.draft=selection
+  local ok,err=ns.NewCraftSelection(true)
+  if not ok then cache.draft=oldDraft;cache.job=oldJob;return nil,err end
+  if order.status=="OPEN"then
+    ok,err=ns.OrderAction(orderId,"TAKE")
+    if not ok then cache.draft=oldDraft;cache.job=oldJob;return nil,err end
+  end
+  cache.job.orderId=orderId;cache.job.orderGuildKey=ns.CurrentGuildKey();cache.job.orderCreator=order.creator
+  return true
+end
 local legacyPlan=ns.CurrentCraftPlan
 function ns.CurrentCraftPlan()
   local job=ns.CraftStore().job;if not job or not job.batch then return legacyPlan()end

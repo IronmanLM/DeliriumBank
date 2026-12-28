@@ -1,6 +1,6 @@
-## Version 2.1.5 : bordereaux et catalogues de guilde
+## Version 2.1.6 : sacs en combat et commandes vers craft
 
-Commandes de craft et besoins en composants, catalogues par métier avec recherche et filtre, artisans regroupés, composants présents dans chaque métier qui les utilise, signalement des besoins en infobulle et correctif de déplacement en combat. Voir [les notes de version](CHANGELOG.md).
+Clic droit sécurisé par emplacement en combat, couche cadenas suspendue en combat, commandes reliées au planificateur de craft, catégorie Objets liés et cadenas agrandi. Voir [les notes de version](CHANGELOG.md).
 
 # Delirium Bank — WoW Forever
 

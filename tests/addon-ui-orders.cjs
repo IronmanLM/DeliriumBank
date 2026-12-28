@@ -1090,7 +1090,16 @@ assert(layout.sections[2].name=='Quêtes' and layout.cells[3].slot.info.itemID==
 assert(layout.sections[3].name=='Butin' and layout.sections[4].name=='Mauvaise qualité' and layout.sections[5].name=='Places libres')
 assert(layout.cells[1].slot.bag==0 and layout.cells[1].slot.slot==1 and layout.cells[2].slot.slot==5,'identités et ordre des emplacements réservés')
 assert(layout.sections[6].reagent and layout.cells[7].x==424,'composants toujours à droite')
+snap.bags[1].slots[1].info.isBound=true;snap.bags[1].slots[3].info.isBound=true;snap.bags[1].slots[4].info.isBound=true
+local linked=DeliriumBankAPI.BagLayout(snap,'separate');local categories={};local seen={}
+for _,section in ipairs(linked.sections)do categories[section.name]=section end
+assert(categories['Objets liés'].capacity==1 and categories['Quêtes'].capacity==1 and categories['Épinglés · emplacements réservés'].capacity==2,'lié après réservation et quête')
+for _,cell in ipairs(linked.cells)do local key=cell.slot.bag..':'..cell.slot.slot;assert(not seen[key],'aucune case dupliquée');seen[key]=true end
+assert(linked.cells[1].y==26 and linked.sections[1].category,'en-tête catégorie compact')
+snap.bags[1].slots[4].info.isBound=nil;assert(not(function()for _,s in ipairs(DeliriumBankAPI.BagLayout(snap,'separate').sections)do if s.name=='Objets liés'then return true end end end)(),'liaison inconnue laissée dans le butin')
 DeliriumBankAPI.OpenBagWindow();local nativeSorts=sortCalls or 0
+assert(DeliriumBankPinSlots:GetWidth()==44 and DeliriumBankPinSlots:GetHeight()==38,'cadenas agrandi')
+for _,header in ipairs(DeliriumBankWindow.bags.headers)do if header.shown then assert(not header:GetText():find('\\n',1,true),'compteur catégorie sur la même ligne')end end
 DeliriumBankSortBags.scripts.OnClick();assert((sortCalls or 0)==nativeSorts,'aucun rangement physique avec des emplacements épinglés')
 DeliriumBankPinSlots.scripts.OnClick();assert(DeliriumLiveBag0Slot1.pinAction:IsShown())
 DeliriumLiveBag0Slot1.pinAction.scripts.OnClick();assert(not DeliriumBankAPI.BagPins()['0:1'],'mode épinglage retire une réservation')
@@ -1099,7 +1108,7 @@ local pins=DeliriumBankAPI.BagPins();local key=DeliriumBankAPI.PlayerKey
 DeliriumBankAPI.PlayerKey='Autre personnage';assert(not DeliriumBankAPI.HasBagPins(),'réservations privées par personnage');DeliriumBankAPI.PlayerKey=key;assert(DeliriumBankAPI.BagPins()==pins)
 mockCombat=true;DeliriumBankAPI.ToggleBagPin(0,6);assert(not pins['0:6']);mockCombat=false
 DeliriumBankAPI.CycleBagLootOrder();assert(DeliriumBankAPI.Preferences().bagLootOrder=='quality')
-fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.1.5','diagnostic enregistré au reload')
+fire('PLAYER_LOGOUT');assert(DeliriumBankPrivate.bagDebug.version=='2.1.6','diagnostic enregistré au reload')
 fire('ADDON_ACTION_BLOCKED','DeliriumBank','UseContainerItem');assert(DeliriumBankPrivate.bagSecurityError.action=='UseContainerItem')
 local firstError=DeliriumBankPrivate.bagSecurityError
 assert(firstError.version==DeliriumBankAPI.Version and firstError.combat==false,'version et combat enregistrés au moment du blocage')
@@ -1914,3 +1923,72 @@ assert(calls==4 and #outbox==2,'limitation temporaire : requête et instantané 
 clock=clock+31;outbox={};calls=0;C_ChatInfo.SendAddonMessage=function()calls=calls+1;return 7 end
 ns.RequestGuildRecipes();flush();assert(calls==1 and ns.RecipeCatalogStatus:find('refusé',1,true),'refus définitif sans boucle de tentatives')
 `);
+
+const orderCraft=client('Artisan Commande');
+orderCraft.run(`
+local ns=DeliriumBankAPI;local cache=ns.CraftStore()
+local bar={key='bar',itemID=10,name='Barre',profession='Fonte',outputMin=2,reagents={{id=11,count=3,name='Minerai'}}}
+local ammo={key='ammo',itemID=20,name='Balles',profession='Ingénierie',outputMin=200,reagents={{id=10,count=2,name='Barre'}}}
+cache.recipes={bar=bar,ammo=ammo}
+ns.CraftSources=function()return{{kind='bags',label='Sacs',items={[10]=2,[11]=6}}},{}end
+local id=assert(ns.PublishDraft({requestType='craft',items={{id=20,name='Balles',count=400},{id=20,name='Balles',count=200}},note=''}))
+local selected=assert(ns.OrderCraftSelection(id));assert(selected.ammo==600,'lignes cumulées en objets')
+assert(ns.NewOrderCraftJob(id));local job=cache.job
+assert(job.orderId==id and job.orderCreator==ns.PlayerName and job.scope==2 and job.recursive,'liaison et sources par défaut')
+assert(job.selections[1].quantity==600 and job.selections[1].batches==3,'600 balles deviennent trois lots de 200')
+assert(job.raw[10]==2 and job.raw[11]==6 and #job.steps==2,'mélange des intermédiaires existants et à produire')
+assert(ns.OrderList(ns.OrderEvents())[1].status=='TAKEN','préparer prend en charge la commande libre')
+job.steps[1].completed=1;assert(ns.NewOrderCraftJob(id)and cache.job==job and job.steps[1].completed==1,'reprise sans perdre la progression')
+local second=assert(ns.PublishDraft({requestType='craft',items={{id=20,name='Balles',count=201}},note=''}))
+local ok,message,reason=ns.NewOrderCraftJob(second);assert(not ok and reason=='confirm'and cache.job==job,'confirmation avant remplacement')
+ns.OpenBagWindow();assert(ns.OpenOrderCraft(second));local panel=DeliriumBankWindow.crafts
+assert(panel.confirm:IsShown()and cache.job==job,'avertissement visible sans remplacer')
+assert(ns.NewOrderCraftJob(second,true));assert(cache.job.selections[1].batches==2,'arrondi au lot supérieur')
+local original,originalDraft=cache.job,cache.draft
+local unknown=assert(ns.PublishDraft({requestType='craft',items={{id=999,name='Inconnue',count=1}},note=''}))
+assert(not ns.NewOrderCraftJob(unknown,true)and cache.job==original and cache.draft==originalDraft,'recette manquante : aucune modification partielle')
+local materials=assert(ns.PublishDraft({requestType='materials',items={{id=20,name='Balles',count=1}},note=''}))
+assert(not ns.NewOrderCraftJob(materials,true),'demande de composants exclue')
+cache.recipes.other={key='other',itemID=20,name='Autres balles',reagents={{id=11,count=1}}}
+assert(not ns.OrderCraftSelection(second),'recette ambiguë rejetée');cache.recipes.other=nil
+local oldAction=ns.OrderAction;ns.OrderAction=function()return nil,'Canal indisponible'end
+local free=assert(ns.PublishDraft({requestType='craft',items={{id=20,name='Balles',count=10}},note=''}))
+assert(not ns.NewOrderCraftJob(free,true)and cache.job==original and cache.draft==originalDraft,'échec de prise en charge : restauration du plan')
+ns.OrderAction=oldAction
+mockCombat=true;assert(not ns.NewOrderCraftJob(second,true));mockCombat=false
+local oldPending=ns.CraftIsPending;ns.CraftIsPending=function()return true end
+assert(not ns.NewOrderCraftJob(second,true));ns.CraftIsPending=oldPending
+assert(cache.job==original,'combat ou action en cours préservent le plan')
+local delegated=assert(ns.PublishDraft({requestType='craft',items={{id=20,name='Balles',count=10}},note=''}))
+playerName='Autre artisan';ns.PlayerName=playerName;assert(ns.OrderAction(delegated,'TAKE'));ns.PlayerName='Artisan Commande';playerName=ns.PlayerName
+assert(not ns.OrderCraftSelection(delegated),'commande prise par un autre artisan refusée')
+`);
+console.log('Bordereaux vers craft : quantités objets/lots, sous-recettes, stocks mixtes, prise en charge, reprise, confirmation et restauration en échec validés.');
+const combatBagUse=client('Clics de sacs en combat');
+combatBagUse.run(`
+local ns=DeliriumBankAPI;ns.Preferences().keepOpenInCombat=true
+C_Item.GetItemInfoInstant=nil;C_Item.GetItemSpell=nil
+C_Container.GetContainerItemInfo=function(bag,slot)if bag==0 and slot==1 then return{itemID=9001,stackCount=1,quality=1}end end
+ns.OpenBagWindow();ns.SetBagPinMode(true)
+local slot,empty=DeliriumLiveBag0Slot1,DeliriumLiveBag0Slot2
+local action=slot.combatUseAction
+assert(action and empty.combatUseAction,'toutes les cases, même vides et sans cache, préparées hors combat')
+assert(action.attributes.type2=='item'and action.attributes.item2=='0 1'and empty.combatUseAction.attributes.item2=='0 2','adresses réelles des cases, sans dépendance au contenu')
+assert(action.driver=='visibility'and action.rule=='[combat]show;hide','visibilité combat gérée par pilote sécurisé')
+assert(slot.pinAction.rule=='[combat]hide;show','épinglage masqué en combat')
+assert(not action.scripts.OnClick and slot.scripts.OnClick and slot.scripts.OnDragStart,'clic droit sécurisé et gestes natifs conservés')
+local function applyDrivers()
+ for _,frame in ipairs(frames)do if frame.driver=='visibility'then
+  local show=frame.rule=='[combat]show;hide'and mockCombat or frame.rule=='[combat]hide;show'and not mockCombat
+  frame:SetShown(show==true)
+ end end
+end
+mockCombat=true;applyDrivers();fire('PLAYER_REGEN_DISABLED')
+assert(action:IsShown()and empty.combatUseAction:IsShown()and not slot.pinAction:IsShown(),'clics utilisables même si le cadenas était actif')
+local attributes=action.attributes;action.SetAttribute=function()error('attribut protégé modifié en combat')end
+ns.RenderBags();assert(action.attributes==attributes,'rendu combat sans modification protégée')
+action.scripts.OnMouseUp(action,'RightButton');assert(ns.Private().bagLastCombatClick.bag==0 and ns.Private().bagLastCombatClick.slot==1,'diagnostic du clic sans utilisation Lua')
+mockCombat=false;applyDrivers();assert(not action:IsShown()and slot.pinAction:IsShown(),'retour hors combat au mode cadenas précédent')
+ns.SetBagPinMode(false);assert(slot.pinAction.rule=='hide'and not slot.pinAction:IsShown(),'désactivation persistante du cadenas')
+`);
+console.log('Sacs en combat : cases vides/cache absent, adresses sécurisées fixes, pilote combat, cadenas masqué et gestes natifs conservés.');

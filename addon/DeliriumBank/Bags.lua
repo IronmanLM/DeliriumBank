@@ -141,8 +141,8 @@ function ns.CycleBagLootOrder()
 end
 local function categorizedSections(normal)
   local groups={}
-  for _,name in ipairs({"Épinglés · emplacements réservés","Quêtes","Butin","Mauvaise qualité","Places libres"})do
-    groups[#groups+1]={name=name,capacity=0,free=0,slots={}}
+  for _,name in ipairs({"Épinglés · emplacements réservés","Quêtes","Objets liés","Butin","Mauvaise qualité","Places libres"})do
+    groups[#groups+1]={name=name,capacity=0,free=0,slots={},category=true}
   end
   local pins=ns.BagPins()
   local metadata={}
@@ -159,7 +159,7 @@ local function categorizedSections(normal)
       local q=C_Container.GetContainerItemQuestInfo(slot.bag,slot.slot)
       quest=quest or (q and (q.isQuestItem or (type(q.questID)=="number" and q.questID>0)))
     end
-    local category=pins[slot.bag..":"..slot.slot] and 1 or not id and 5 or (quest or classID==12) and 2 or quality==0 and 4 or 3
+    local category=pins[slot.bag..":"..slot.slot] and 1 or not id and 6 or (quest or classID==12) and 2 or (info and info.isBound==true)and 3 or quality==0 and 5 or 4
     local group=groups[category];group.slots[#group.slots+1]=slot;group.capacity=group.capacity+1
     if not id then group.free=group.free+1 end
     metadata[slot]={name=(name or (info and info.hyperlink) or tostring(id or "")):lower(),quality=quality or -1,classID=classID or 999,subclass=subclass or 999}
@@ -175,7 +175,7 @@ local function categorizedSections(normal)
     if x.name~=y.name then return x.name<y.name end
     return a.bag==b.bag and a.slot<b.slot or a.bag<b.bag
   end
-  for index=2,4 do table.sort(groups[index].slots,compare)end
+  for index=2,5 do table.sort(groups[index].slots,compare)end
   local result={};for _,group in ipairs(groups)do if group.capacity>0 then result[#result+1]=group end end
   return result
 end
@@ -206,11 +206,12 @@ function ns.BagLayout(snapshot, mode)
     local columns=right and 4 or 10
     local x=right and 424 or 4
     local y=right and reagentY or normalY
-    layout.sections[#layout.sections+1]={name=section.name,x=x,y=y,width=columns*40-4,capacity=section.capacity,free=section.free,reagent=section.reagent,specialty=section.specialty,keyring=section.keyring}
+    local headerHeight=section.category and 26 or 42
+    layout.sections[#layout.sections+1]={name=section.name,x=x,y=y,width=columns*40-4,capacity=section.capacity,free=section.free,reagent=section.reagent,specialty=section.specialty,keyring=section.keyring,category=section.category}
     for index,slot in ipairs(section.slots) do
-      layout.cells[#layout.cells+1]={slot=slot,x=x+((index-1)%columns)*40,y=y+42+math.floor((index-1)/columns)*40}
+      layout.cells[#layout.cells+1]={slot=slot,x=x+((index-1)%columns)*40,y=y+headerHeight+math.floor((index-1)/columns)*40}
     end
-    local bottom=y+42+math.ceil(section.capacity/columns)*40+12
+    local bottom=y+headerHeight+math.ceil(section.capacity/columns)*40+12
     if right then reagentY=bottom else normalY=bottom end
     if section.reagent then layout.reagentHeight=bottom end
   end
@@ -362,6 +363,24 @@ local function updateUseAction(item,info)
   action:SetAttribute("item2",item:GetBagID().." "..item:GetID())
   action:Show()
 end
+local function prepareCombatUse(item)
+  -- Prepare every real slot, including empty/uncached slots, before lockdown.
+  -- The game controls visibility; no Lua use call or protected reconfiguration
+  -- is attempted when combat starts or the contents change during combat.
+  if item.combatUseAction or type(RegisterStateDriver)~="function"then return end
+  local action=CreateFrame("Button",item:GetName().."CombatUse",item,"SecureActionButtonTemplate")
+  action:SetSize(36,36);action:SetPoint("CENTER",item,"CENTER",0,0)
+  if action.SetFrameLevel and item.GetFrameLevel then action:SetFrameLevel(item:GetFrameLevel()+30)end
+  action:RegisterForClicks("RightButtonUp");action:SetPassThroughButtons("LeftButton","MiddleButton")
+  action:SetAttribute("type2","item");action:SetAttribute("item2",item:GetBagID().." "..item:GetID());action:SetAttribute("useOnKeyDown",false)
+  action:SetAttribute("shift-type2","");action:SetAttribute("ctrl-type2","");action:SetAttribute("alt-type2","")
+  action:HookScript("OnMouseUp",function(_,button)
+    ns.Private().bagLastCombatClick={at=GetServerTime(),bag=item:GetBagID(),slot=item:GetID(),button=button,pinMode=ns.BagPinMode==true,version=ns.Version}
+  end)
+  action:SetScript("OnEnter",function()local enter=item:GetScript("OnEnter");if enter then enter(item)end end)
+  action:SetScript("OnLeave",function()local leave=item:GetScript("OnLeave");if leave then leave(item)elseif GameTooltip then GameTooltip:Hide()end end)
+  action:Hide();RegisterStateDriver(action,"visibility","[combat]show;hide");item.combatUseAction=action
+end
 local function updatePinAction(item,bag,slot)
   if not item.pinMark then
     item.pinMark=item:CreateTexture(nil,"OVERLAY")
@@ -370,7 +389,7 @@ local function updatePinAction(item,bag,slot)
     local overlay=CreateFrame("Button",nil,item)
     overlay:SetSize(36,36);overlay:SetPoint("CENTER",item,"CENTER",0,0)
     if overlay.SetFrameLevel and item.GetFrameLevel then overlay:SetFrameLevel(item:GetFrameLevel()+20)end
-    overlay:RegisterForClicks("LeftButtonUp");overlay:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
+    overlay:RegisterForClicks("LeftButtonUp");overlay:SetPassThroughButtons("RightButton","MiddleButton");overlay:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
     overlay:SetScript("OnClick",function()ns.ToggleBagPin(bag,slot)end)
     overlay:SetScript("OnEnter",function(self)
       if not GameTooltip then return end
@@ -384,6 +403,8 @@ local function updatePinAction(item,bag,slot)
   end
   item.pinMark:SetShown(ns.BagPins()[bag..":"..slot]==true)
   item.pinAction:SetShown(ns.BagPinMode==true)
+  local rule=ns.BagPinMode and "[combat]hide;show"or "hide"
+  if RegisterStateDriver and item.pinAction.pinRule~=rule then RegisterStateDriver(item.pinAction,"visibility",rule);item.pinAction.pinRule=rule end
 end
 local function render()
   if not ContainerFrameItemButtonMixin or type(ContainerFrameItemButtonMixin.Initialize)~="function" then error("Boutons natifs de conteneur indisponibles") end
@@ -398,7 +419,9 @@ local function render()
   local organized=ns.Preferences().bagCategories or ns.HasBagPins()
   panel.sort:SetEnabled(not combat() and (organized or (C_Container and type(C_Container.SortBags)=="function")))
   panel.pin:SetEnabled(not combat())
-  panel.pin:SetAlpha(ns.BagPinMode and 1 or 0.6)
+  panel.pin:SetAlpha(1)
+  panel.pin:SetBackdropColor(ns.BagPinMode and .35 or .10,ns.BagPinMode and .22 or .12,.07,1)
+  panel.pin:SetBackdropBorderColor(1,ns.BagPinMode and .85 or .62,.15,1)
   if not panel.reagentShade then
     panel.reagentShade=panel.scroll.content:CreateTexture(nil,"BACKGROUND")
     panel.reagentShade:SetPoint("TOPLEFT",416,0)
@@ -413,7 +436,8 @@ local function render()
     local header=panel.headers[index]
     if not header then header=widgets.label(panel.scroll.content,"",4,0,800,"GameFontNormal");panel.headers[index]=header end
     header:ClearAllPoints();header:SetPoint("TOPLEFT",section.x,-section.y-2);header:SetWidth(section.width)
-    header:SetText(section.keyring and ("Trousseau\n|cff9ba9bd"..section.capacity.." clé(s)|r") or (section.reagent and "Composants" or ns.Text(section.name)).."\n|cff9ba9bd"..section.free.." / "..section.capacity.." cases libres|r");header:Show()
+    local title=section.name=="Épinglés · emplacements réservés"and "Épinglés"or ns.Text(section.name)
+    header:SetText(section.category and(title.."  |cff9ba9bd"..section.free.." / "..section.capacity.." libres|r")or section.keyring and ("Trousseau\n|cff9ba9bd"..section.capacity.." clé(s)|r") or (section.reagent and "Composants" or title).."\n|cff9ba9bd"..section.free.." / "..section.capacity.." cases libres|r");header:Show()
   end
   for index=#layout.sections+1,#panel.headers do panel.headers[index]:Hide() end
   local visible={}
@@ -446,6 +470,7 @@ local function render()
       updateButton(item,slot.info)
       updateUseAction(item,slot.info)
       updatePinAction(item,bag.bag,slot.slot)
+      prepareCombatUse(item)
       local name = slot.info and (slot.info.hyperlink or tostring(slot.info.itemID)) or ""
       local match = query=="" or name:lower():find(query,1,true)~=nil
       item:SetAlpha(match and 1 or 0.22)
@@ -469,7 +494,7 @@ end
 function ns.RenderBags()
   if not panel or not panel:IsShown() then return end
   if combat() then
-    widgets.status("En combat : utilisez les sacs Blizzard ; l'affichage Délirium sera actualisé après le combat.",true)
+    widgets.status("Combat : clic droit sécurisé ; classement et contenu affiché actualisés après le combat.",false)
     return
   end
   local ok, err = pcall(render)
@@ -580,9 +605,10 @@ function ns.CreateBagPanel(parent, helpers)
     GameTooltip:AddLine(visual and "Les objets restent dans leurs cases réelles. Les emplacements épinglés sont conservés." or "Déplace réellement les objets. Épinglez vos cases habituelles pour passer au classement visuel.",1,1,1,true)
     GameTooltip:Show()
   end)
-  panel.pin=CreateFrame("Button","DeliriumBankPinSlots",panel)
-  panel.pin:SetSize(26,26);panel.pin:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
-  local pin=panel.pin:CreateTexture(nil,"ARTWORK");pin:SetTexture("Interface\\Buttons\\LockButton-Locked-Up");pin:SetSize(24,24);pin:SetPoint("CENTER")
+  panel.pin=CreateFrame("Button","DeliriumBankPinSlots",panel,"BackdropTemplate")
+  panel.pin:SetSize(44,38);panel.pin:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
+  panel.pin:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",edgeSize=10})
+  local pin=panel.pin:CreateTexture(nil,"ARTWORK");pin:SetTexture("Interface\\Buttons\\LockButton-Locked-Up");pin:SetSize(40,40);pin:SetPoint("CENTER")
   panel.pin:SetScript("OnClick",function()ns.SetBagPinMode(not ns.BagPinMode)end)
   panel.pin:SetScript("OnEnter",function(self)if GameTooltip then GameTooltip:SetOwner(self,"ANCHOR_LEFT");GameTooltip:AddLine(ns.BagPinMode and "Terminer l’épinglage" or "Épingler des emplacements",1,0.82,0.35);GameTooltip:AddLine("Activez, cliquez sur les cases à réserver, puis désactivez le cadenas. Le tri Blizzard est bloqué tant que des cases sont épinglées.",1,1,1,true);GameTooltip:Show()end end)
   panel.pin:SetScript("OnLeave",function()if GameTooltip then GameTooltip:Hide()end end)
@@ -591,7 +617,7 @@ function ns.CreateBagPanel(parent, helpers)
 end
 function ns.ResizeBagPanel(width,height)
   if not panel or combat() then return end
-  local searchWidth=width-88-140-24-70
+  local searchWidth=width-88-140-24-94
   panel.search:SetWidth(searchWidth)
   panel.native:ClearAllPoints();panel.native:SetPoint("TOPLEFT",88+searchWidth+12,0);panel.native:SetWidth(140)
   panel.sort:ClearAllPoints();panel.sort:SetPoint("TOPRIGHT",panel,"TOPRIGHT",0,0)

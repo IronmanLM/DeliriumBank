@@ -225,6 +225,7 @@ renderOrders = function()
   ui.detailsScroll.content:SetHeight(math.max(100,ui.orderDetails:GetStringHeight()+8))
   local me = (ns.PlayerName or ""):lower()
   ui.take:SetEnabled(selected and selected.status == "OPEN" or false)
+  ui.prepareOrder:SetEnabled(selected and selected.requestType~="materials"and(selected.status=="OPEN"or(selected.status=="TAKEN"and(selected.claimedBy or""):lower()==me))or false)
   ui.deposit:SetEnabled(selected and selected.status == "TAKEN" and selected.claimedBy:lower() == me or false)
   ui.closeOrder:SetEnabled(selected and selected.status == "DEPOSITED" and selected.creator:lower() == me or false)
   ui.cancel:SetEnabled(selected and selected.status ~= "CLOSED" and selected.status ~= "CANCELLED" and selected.creator:lower() == me or false)
@@ -370,6 +371,10 @@ local function create()
   ui.detailsScroll = detailsScroll
   ui.orderDetails = label(detailsScroll.content,"",6,0,830,"GameFontHighlightSmall")
   ui.take = button(ui.board,"Prendre en charge",0,-383,190,function() act("TAKE") end)
+  ui.prepareOrder=button(ui.board,"Préparer le craft",0,0,180,function()
+    if not selectedOrder then return end
+    local ok,err=ns.OpenOrderCraft(selectedOrder);if not ok then status(err,true)end
+  end)
   ui.deposit = button(ui.board,"J'ai déposé au coffre",202,-383,215,function() act("DEPOSIT") end)
   ui.closeOrder = button(ui.board,"Valider la réception",429,-383,210,function() act("CLOSE") end)
   ui.cancel = button(ui.board,"Annuler",651,-383,180,function() act("CANCEL") end)
@@ -454,8 +459,9 @@ local function create()
     local detailsY=42+listH
     sizeScroll(ui.detailsScroll,detailsY,width,innerH-detailsY-74)
     ui.orderDetails:SetWidth(width-42)
-    local actionW=math.floor((width-36)/4)
-    for index,b in ipairs({ui.take,ui.deposit,ui.closeOrder,ui.cancel})do place(b,(index-1)*(actionW+12),innerH-62,actionW)end
+    local actionW=math.floor((width-24)/5)
+    ui.take:SetText(actionW<150 and "Prendre"or "Prendre en charge");ui.deposit:SetText(actionW<150 and "Dépôt effectué"or "J’ai déposé au coffre");ui.closeOrder:SetText(actionW<150 and "Réception"or "Valider la réception")
+    for index,b in ipairs({ui.take,ui.prepareOrder,ui.deposit,ui.closeOrder,ui.cancel})do place(b,(index-1)*(actionW+6),innerH-62,actionW)end
     place(ui.boardHint,0,innerH-27,width)
     ui.draftHeading:SetWidth(width-200);place(ui.componentCatalog,width-190,-4,190)
     local itemW=width-230

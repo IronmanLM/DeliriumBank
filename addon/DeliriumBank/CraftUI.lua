@@ -124,6 +124,15 @@ local function reset()
   commitFocused()
   local ok,err=ns.ResetCraftSelection();if ok then switch("recipes")else say(err)end
 end
+function ns.OpenOrderCraft(orderId,confirmed)
+  local ok,err,reason=ns.NewOrderCraftJob(orderId,confirmed)
+  if not ok and reason~="confirm"then return nil,err end
+  ns.OpenCraftWindow()
+  if reason=="confirm"then
+    confirmAction(err,function()local done,message=ns.OpenOrderCraft(orderId,true);if not done then say(message)end end)
+  else recursive=true;switch("materials");say("Commande de "..ns.Text(ns.CraftStore().job.orderCreator).." · Quantités en objets ; lots arrondis au supérieur.")end
+  return true
+end
 function ns.CreateCraftPanel(parent,helpers)
   panel,h=parent,helpers
   panel.title=h.label(panel,"Mes crafts",0,0,350,"GameFontNormalLarge")
@@ -255,6 +264,7 @@ local function details(plan)
   if not job or not plan then line(nil,"Aucun plan préparé.","Coche les recettes souhaitées puis clique sur Liste des composants.")
   elseif not job.batch then line(nil,"Plan de l’ancienne présentation.","Retourne aux recettes et prépare ta sélection pour utiliser les nouvelles étapes.")
   elseif view=="materials"then
+    if job.orderId then line(nil,"Bordereau de "..ns.Text(job.orderCreator),"Quantités demandées en objets · dépôt et réception à déclarer dans Bordereaux")end
     for _,selection in ipairs(job.selections)do local r=ns.CraftStore().recipes[selection.key];line(r.itemID,ns.Text(r.name),selection.batches.." lot(s), soit "..selection.batches*(r.outputMin or 1).." objet(s)")end
     line(nil,"Composants à réunir","Dans mes sacs / quantité nécessaire")
     for _,m in ipairs(plan.requirements)do

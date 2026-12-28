@@ -1,3 +1,16 @@
+# Délirium Bank 2.1.6
+
+- **Clic droit dans les sacs en combat** : une action sécurisée est préparée pour chaque emplacement avant le combat, y compris les cases vides et les objets non encore identifiés. La couche du cadenas est masquée en combat pour laisser passer les clics. L'utilisation reste soumise aux règles du jeu.
+- **Bordereaux liés au craft** : sélectionner une commande d'objets puis « Préparer le craft » prépare la liste des composants et les étapes, et prend la commande en charge si elle est libre. Les quantités demandées sont des objets : 400 balles produites par lots de 200 préparent deux lots. Calcul des sous-recettes et utilisation des sacs, de la banque personnelle et du coffre de guilde.
+- **Protection du plan en cours** : confirmation avant remplacement, reprise du même bordereau sans perdre la progression, refus si une recette manque ou si un autre artisan a pris la commande. Dépôt et réception restent à déclarer manuellement ; chaque étape de fabrication conserve son bouton.
+- **Catégories des sacs** : compteurs de places libres sur la ligne des titres et en-têtes plus compacts. Nouvelle catégorie « Objets liés », après les objets épinglés et de quête, qui gardent leur priorité.
+- **Cadenas plus visible** : bouton et icône agrandis, contour doré et état actif plus marqué.
+
+Validation : suite complète du projet et tests des sources distribuées réussis. Tests simulés des clics en combat, des priorités de catégories et de la conversion des commandes en plans de craft, avec sous-recettes, stocks mixtes, confirmation et restauration après échec. La résolution du blocage intermittent en combat, le glisser-déposer/suppression et le parcours d'un vrai bordereau restent à confirmer en jeu ; les tests ne reproduisent pas les restrictions internes du client WoW.
+
+**Mise à jour :** WowUp → Mes addons → Rechercher les mises à jour → Mettre à jour Délirium Bank, puis `/reload` hors combat. Le menu doit afficher **2.1.6**.
+
+
 # Délirium Bank 2.1.5
 
 - **Deux types de demandes** : objets à faire fabriquer et listes de composants recherchés.
